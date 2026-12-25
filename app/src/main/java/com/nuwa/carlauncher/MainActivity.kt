@@ -1,11 +1,15 @@
 package com.nuwa.carlauncher
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
+import android.media.audiofx.AudioEffect
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
@@ -16,13 +20,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.nuwa.carlauncher.data.AppRepository
 import com.nuwa.carlauncher.data.DashboardFormatters
 import com.nuwa.carlauncher.data.FavoriteSlotsCodec
 import com.nuwa.carlauncher.data.LauncherPrefs
+import com.nuwa.carlauncher.data.SmartShortcuts
 import com.nuwa.carlauncher.data.WeatherService
+import com.nuwa.carlauncher.data.WhatsNew
 import com.nuwa.carlauncher.media.MediaControllerManager
 import com.nuwa.carlauncher.ui.LauncherScreen
 import com.nuwa.carlauncher.ui.LauncherUiState
@@ -39,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
     private var uiState by mutableStateOf(LauncherUiState())
     private var showDrawer by mutableStateOf(false)
+    private var showWhatsNew by mutableStateOf(false)
     private var autoPlayTriggered = false
     private var timeReceiverRegistered = false
     private var packageReceiverRegistered = false
@@ -75,8 +83,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Edge-to-edge with crisp white system bar icons on dark/sunset background
+        // Edge-to-edge with transparent system bars where Android 8/9+ allows,
+        // while LauncherScreen uses safeDrawingPadding() so content never clips under head-unit bars.
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        runCatching {
+            window.statusBarColor = AndroidColor.TRANSPARENT
+            window.navigationBarColor = AndroidColor.TRANSPARENT
+        }
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
         insetsController.isAppearanceLightStatusBars = false
         insetsController.isAppearanceLightNavigationBars = false
@@ -130,6 +144,7 @@ class MainActivity : ComponentActivity() {
             hasLocationPermission = statusManager.hasLocationPermission(),
             weather = weatherService.getValidCachedWeather(),
             favoriteSlots = prefs.getFavoriteSlots(),
+            hiddenPackages = prefs.getHiddenPackages(),
             autoPlayMusic = prefs.isAutoPlayMusic(),
             themeMode = themeMode,
             isNightActive = themeMode.resolveDark(cal.get(Calendar.HOUR_OF_DAY)),
@@ -137,11 +152,17 @@ class MainActivity : ComponentActivity() {
             isDefaultHome = checkIsDefaultHome()
         )
 
-        // Back button closes drawer instead of killing/exiting the launcher
+        // Show What's New dialog automatically once after updating to a newer versionCode
+        if (WhatsNew.shouldShowWhatsNew(prefs.getLastSeenVersionCode(), BuildConfig.VERSION_CODE)) {
+            showWhatsNew = true
+        }
+
+        // Back button closes What's New or App Drawer instead of exiting the launcher
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (showDrawer) {
-                    showDrawer = false
+                when {
+                    showWhatsNew -> dismissWhatsNew()
+                    showDrawer -> showDrawer = false
                 }
             }
         })
@@ -153,9 +174,14 @@ class MainActivity : ComponentActivity() {
                 state = uiState,
                 appRepository = appRepository,
                 showDrawer = showDrawer,
+                showWhatsNew = showWhatsNew,
                 onSetShowDrawer = { showDrawer = it },
+                onShowWhatsNew = { showWhatsNew = true },
+                onDismissWhatsNew = { dismissWhatsNew() },
                 onLaunchApp = { pkg -> appRepository.launchApp(pkg) },
                 onLaunchNavigation = { appRepository.launchNavigation(uiState.navPackage) },
+                onOpenUrl = { url -> openExternalUrl(url) },
+                onOpenSystemEq = { openSystemAudioEffectPanel() },
                 onToggleAutoPlay = {
                     val next = !uiState.autoPlayMusic
                     prefs.setAutoPlayMusic(next)
@@ -193,6 +219,8 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState.copy(favoriteSlots = updated)
                 },
                 onTogglePinFavorite = { pkg -> togglePinFavorite(pkg) },
+                onToggleHideApp = { pkg -> toggleHideApp(pkg) },
+                onUnhideAllApps = { unhideAllApps() },
                 onSetNavigationApp = { pkg ->
                     prefs.setNavigationPackage(pkg)
                     uiState = uiState.copy(navPackage = pkg)
@@ -234,7 +262,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        // Pause GPS updates when leaving launcher to save CPU/battery on 2GB RAM head unit
         statusManager.stopLocationUpdates()
     }
 
@@ -243,6 +270,11 @@ class MainActivity : ComponentActivity() {
         unregisterReceivers()
         statusManager.stopNetworkMonitor()
         mediaManager.stop()
+    }
+
+    private fun dismissWhatsNew() {
+        showWhatsNew = false
+        prefs.setLastSeenVersionCode(BuildConfig.VERSION_CODE)
     }
 
     private fun refreshClockAndTheme() {
@@ -290,6 +322,54 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun toggleHideApp(pkg: String) {
+        val wasHidden = uiState.hiddenPackages.contains(pkg)
+        val updated = SmartShortcuts.toggleHiddenPackage(uiState.hiddenPackages, pkg)
+        prefs.setHiddenPackages(updated)
+        uiState = uiState.copy(hiddenPackages = updated)
+        Toast.makeText(
+            this,
+            if (wasHidden) "แสดงแอปกลับในหน้าแอปทั้งหมดแล้ว" else "ซ่อนแอปจากหน้าแอปทั้งหมดแล้ว",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun unhideAllApps() {
+        prefs.setHiddenPackages(emptySet())
+        uiState = uiState.copy(hiddenPackages = emptySet())
+        Toast.makeText(this, "แสดงแอปที่ซ่อนทั้งหมดกลับแล้ว", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "ไม่พบเบราว์เซอร์สำหรับเปิดลิงก์", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "ไม่สามารถเปิดลิงก์ได้", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openSystemAudioEffectPanel() {
+        try {
+            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+                Toast.makeText(this, "ไม่พบหน้าปรับเสียงของระบบในเครื่องนี้", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun requestLocationPermission() {
         locationPermissionLauncher.launch(
             arrayOf(
@@ -330,8 +410,15 @@ class MainActivity : ComponentActivity() {
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
             }
-            registerReceiver(timeReceiver, timeFilter)
-            timeReceiverRegistered = true
+            runCatching {
+                ContextCompat.registerReceiver(
+                    this,
+                    timeReceiver,
+                    timeFilter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                timeReceiverRegistered = true
+            }
         }
         if (!packageReceiverRegistered) {
             val pkgFilter = IntentFilter().apply {
@@ -340,8 +427,15 @@ class MainActivity : ComponentActivity() {
                 addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addDataScheme("package")
             }
-            registerReceiver(packageReceiver, pkgFilter)
-            packageReceiverRegistered = true
+            runCatching {
+                ContextCompat.registerReceiver(
+                    this,
+                    packageReceiver,
+                    pkgFilter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                packageReceiverRegistered = true
+            }
         }
     }
 

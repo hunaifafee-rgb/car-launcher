@@ -5,9 +5,9 @@
 - **safe** — ไม่มีบริการอ่านการแจ้งเตือน เหมาะกับเครื่องที่เปิด Google Play Protect Enhanced Fraud Protection
 - **full** — แสดงชื่อเพลง ศิลปิน และปกอัลบั้มผ่าน MediaSession (ต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน)
 
-ตั้งแต่ **v1.2.0** มีปุ่ม **ตรวจอัปเดต** ในหน้า **ดูทั้งหมด** ใช้เช็กและติดตั้งเวอร์ชันใหม่จาก GitHub Releases ด้วยตัวเอง ดาวน์โหลดแบบสตรีมและตรวจ SHA-256 ก่อนติดตั้ง
+เวอร์ชันล่าสุด **v1.3.0 (versionCode 4)** เพิ่มป๊อปอัปมีอะไรใหม่, ปรับ UI หน้าหลักและหน้าแอปทั้งหมดให้พื้นหลังทึบอ่านง่ายตามจอรถจริง, ปุ่มลัด YouTube ไม่มีโฆษณาและปรับเสียง/EQ, ซ่อนแอปซ้ำได้, ไอคอน Sunset Glass โฉมใหม่ และยังมีปุ่ม **ตรวจอัปเดต** จาก GitHub Releases พร้อมตรวจ SHA-256 ก่อนติดตั้ง
 
-**English:** A lightweight minimal launcher for Android car head units (2GB RAM friendly, no background polling, no real-time blur). Two flavors share the same package id and signing key: `safe` (no notification listener) and `full` (MediaSession metadata). v1.2.0 adds a manual in-app updater backed by GitHub Releases.
+**English:** A lightweight minimal launcher for Android car head units (2GB RAM friendly, no background polling, no real-time blur). Two flavors share the same package id and signing key: `safe` (no notification listener) and `full` (MediaSession metadata). v1.3.0 adds a What's New popup, real head-unit UI polish (opaque App Drawer, balanced Home layout, uniform icon framing), smart Ad-free YouTube & Audio/EQ shortcuts, reversible Hide Apps, refreshed Sunset Glass app icons, and Android 14 stability fixes on top of the v1.2.0 GitHub Releases in-app updater.
 
 รายละเอียดภาษาไทยทั้งหมดอยู่ใน [README-TH.md](README-TH.md)
 

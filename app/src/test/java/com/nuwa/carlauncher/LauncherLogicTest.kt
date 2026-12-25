@@ -2,10 +2,16 @@ package com.nuwa.carlauncher
 
 import com.nuwa.carlauncher.data.DashboardFormatters
 import com.nuwa.carlauncher.data.FavoriteSlotsCodec
+import com.nuwa.carlauncher.data.HiddenPackagesCodec
+import com.nuwa.carlauncher.data.InstalledApp
 import com.nuwa.carlauncher.data.LauncherThemeMode
+import com.nuwa.carlauncher.data.SmartShortcuts
 import com.nuwa.carlauncher.data.WeatherFormatter
+import com.nuwa.carlauncher.data.WhatsNew
+import com.nuwa.carlauncher.media.MediaUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
@@ -61,5 +67,113 @@ class LauncherLogicTest {
         assertFalse(LauncherThemeMode.AUTO.resolveDark(14))
         assertFalse(LauncherThemeMode.DAY.resolveDark(22))
         assertTrue(LauncherThemeMode.NIGHT.resolveDark(12))
+    }
+
+    @Test
+    fun whatsNewShowsOnFreshInstallAndUpgradeOnly() {
+        assertTrue(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 4))
+        assertTrue(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 3, currentVersionCode = 4))
+        assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 4, currentVersionCode = 4))
+        assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 5, currentVersionCode = 4))
+        assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 0))
+        assertEquals(4, WhatsNew.CURRENT_RELEASE.versionCode)
+        assertEquals("1.3.0", WhatsNew.CURRENT_RELEASE.versionName)
+        assertTrue(WhatsNew.CURRENT_RELEASE.highlights.isNotEmpty())
+    }
+
+    @Test
+    fun smartShortcutsYoutubePriorityOrder() {
+        val yt = InstalledApp("com.google.android.youtube", "YouTube")
+        val pureTuber = InstalledApp("free.tube.premium.advanced.tuber", "Pure Tuber")
+        val libreTube = InstalledApp("com.github.libretube", "LibreTube")
+        val pipePipe = InstalledApp("InfinityLoop1308.NewPipeEnhanced", "PipePipe")
+        val newPipe = InstalledApp("org.schabi.newpipe", "NewPipe")
+        val ytMusic = InstalledApp("com.google.android.apps.youtube.music", "YT Music")
+
+        assertEquals(newPipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, libreTube, pipePipe, newPipe, ytMusic)))
+        assertEquals(pipePipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, libreTube, pipePipe, ytMusic)))
+        assertEquals(libreTube, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, libreTube, ytMusic)))
+        assertEquals(pureTuber, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, ytMusic)))
+        assertEquals(yt, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, ytMusic)))
+        assertNull(SmartShortcuts.resolveAdFreeYoutubeApp(listOf(ytMusic)))
+    }
+
+    @Test
+    fun smartShortcutsYoutubeLabelFallback() {
+        val clonePure = InstalledApp("com.vendor.customvideo", "Pure Tuber Lite")
+        val cloneNewPipe = InstalledApp("com.vendor.np", "NewPipe Car")
+        assertEquals(cloneNewPipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(clonePure, cloneNewPipe)))
+        assertEquals(clonePure, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(clonePure)))
+    }
+
+    @Test
+    fun smartShortcutsDetectsMultipleHeadUnitEqualizerApps() {
+        val apps = listOf(
+            InstalledApp("com.google.android.apps.maps", "Maps"),
+            InstalledApp("com.tw.eq", "อีควอไลเซอร์"),
+            InstalledApp("com.vendor.echoeq", "Echo EQ"),
+            InstalledApp("com.android.settings", "การตั้งค่า")
+        )
+        val eqApps = SmartShortcuts.findEqualizerApps(apps)
+        assertEquals(2, eqApps.size)
+        assertTrue(eqApps.any { it.label == "อีควอไลเซอร์" })
+        assertTrue(eqApps.any { it.label == "Echo EQ" })
+    }
+
+    @Test
+    fun hiddenAppsCodecFilterToggleAndStaleCountWorkCleanly() {
+        val apps = listOf(
+            InstalledApp("com.a.maps", "Maps"),
+            InstalledApp("com.vendor.mcu", "อัพเกรด MCU"),
+            InstalledApp("com.vendor.can", "อัพเกรดCAN")
+        )
+        val hidden = SmartShortcuts.toggleHiddenPackage(emptySet(), "com.vendor.mcu")
+        val hiddenWithStale = hidden + "com.uninstalled.stale"
+
+        val encoded = HiddenPackagesCodec.encode(hiddenWithStale)
+        assertEquals(hiddenWithStale, HiddenPackagesCodec.decode(encoded))
+
+        // Only counts actually installed hidden apps (ignores uninstalled stale pkg)
+        assertEquals(1, SmartShortcuts.countInstalledHidden(apps, hiddenWithStale))
+
+        val visible = SmartShortcuts.filterDrawerApps(apps, hiddenWithStale, showHiddenOnly = false)
+        assertEquals(2, visible.size)
+        assertFalse(visible.any { it.packageName == "com.vendor.mcu" })
+
+        val hiddenList = SmartShortcuts.filterDrawerApps(apps, hiddenWithStale, showHiddenOnly = true)
+        assertEquals(1, hiddenList.size)
+        assertEquals("com.vendor.mcu", hiddenList[0].packageName)
+
+        val restored = SmartShortcuts.toggleHiddenPackage(hidden, "com.vendor.mcu")
+        assertTrue(restored.isEmpty())
+    }
+
+    @Test
+    fun musicDisplayPreventsDuplicateBluetoothBadgeAndTitle() {
+        val dupState = MediaUiState(
+            hasPermission = true,
+            hasActiveSession = true,
+            sourceAppName = "บลูทูธ",
+            title = "บลูทูธ",
+            artist = "",
+            isPlaying = false
+        )
+        val texts = SmartShortcuts.resolveMusicDisplayTexts(dupState)
+        assertEquals("บลูทูธ", texts.badge)
+        assertEquals("พร้อมเล่นเพลง", texts.title)
+        assertFalse(texts.title.equals(texts.badge, ignoreCase = true))
+
+        val normalState = MediaUiState(
+            hasPermission = true,
+            hasActiveSession = true,
+            sourceAppName = "Spotify",
+            title = "เพลงโปรด",
+            artist = "ศิลปิน",
+            isPlaying = true
+        )
+        val normalTexts = SmartShortcuts.resolveMusicDisplayTexts(normalState)
+        assertEquals("Spotify", normalTexts.badge)
+        assertEquals("เพลงโปรด", normalTexts.title)
+        assertEquals("ศิลปิน", normalTexts.subtitle)
     }
 }

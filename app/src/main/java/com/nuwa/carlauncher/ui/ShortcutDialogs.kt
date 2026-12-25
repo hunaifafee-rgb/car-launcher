@@ -1,0 +1,727 @@
+package com.nuwa.carlauncher.ui
+
+import android.content.Context
+import android.media.AudioManager
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nuwa.carlauncher.data.AppRepository
+import com.nuwa.carlauncher.data.InstalledApp
+import com.nuwa.carlauncher.data.SmartShortcuts
+import com.nuwa.carlauncher.data.WhatsNew
+import kotlin.math.roundToInt
+
+/**
+ * Sunset Glass "What's New" popup shown automatically once per version update,
+ * and reopenable anytime from the App Drawer version pill.
+ */
+@Composable
+fun WhatsNewDialog(
+    onDismiss: () -> Unit
+) {
+    val release = WhatsNew.CURRENT_RELEASE
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xC8080A12))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .heightIn(max = 520.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xF5191B2C))
+                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                .clickable(enabled = false) {}
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = release.titleThai,
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .background(Color(0x44F57E26), CircleShape)
+                        .border(1.dp, Color(0xFFF5A352), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "v${release.versionName}",
+                        color = Color(0xFFFFD3A5),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                release.highlights.forEach { bullet ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .size(7.dp)
+                                .background(Color(0xFFF59A4B), CircleShape)
+                        )
+                        Text(
+                            text = bullet,
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                SquishClickable(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .background(Color(0xFFF58A38), CircleShape)
+                        .padding(horizontal = 26.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "รับทราบ",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Smart Ad-free YouTube selector & verified GitHub download helper.
+ */
+@Composable
+fun YoutubeShortcutDialog(
+    installedVideoApps: List<InstalledApp>,
+    bestApp: InstalledApp?,
+    appRepository: AppRepository,
+    onLaunchApp: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xC8080A12))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .heightIn(max = 540.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xF5191B2C))
+                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                .clickable(enabled = false) {}
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "YouTube ไม่มีโฆษณา",
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (installedVideoApps.isNotEmpty()) {
+                    Text(
+                        text = if (bestApp != null) {
+                            "แอปที่ตรวจพบในเครื่อง (แตะปุ่มหลักจะเปิด ${bestApp.label} อัตโนมัติ)"
+                        } else {
+                            "แอปวิดีโอที่พบในเครื่อง"
+                        },
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontSize = 13.sp
+                    )
+                    installedVideoApps.forEach { app ->
+                        val isPrimary = app.packageName == bestApp?.packageName
+                        SquishClickable(
+                            onClick = {
+                                onDismiss()
+                                onLaunchApp(app.packageName)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (isPrimary) Color(0x33F58A38) else Color.White.copy(alpha = 0.09f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isPrimary) Color(0xFFF5A352) else Color.White.copy(alpha = 0.18f),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                AppIconView(
+                                    packageName = app.packageName,
+                                    appRepository = appRepository,
+                                    size = 38.dp,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = app.label,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isPrimary) "ค่าเริ่มต้นของปุ่มลัด • แตะเพื่อเปิด" else "แตะเพื่อเปิด",
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "ยังไม่พบแอป YouTube ไม่มีโฆษณาในเครื่อง เลือกติดตั้งจาก GitHub ด้านล่างได้เลย (ไม่ฝัง APK ในตัว Launcher เพื่อประหยัดพื้นที่)",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = "ดาวน์โหลดแอปโอเพนซอร์สจาก GitHub (เหมาะกับจอ Android 9)",
+                    color = Color(0xFFFFCA8A),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+
+                SmartShortcuts.YOUTUBE_RECOMMENDATIONS.forEach { rec ->
+                    SquishClickable(
+                        onClick = { onOpenUrl(rec.releaseUrl) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = rec.name,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = rec.descriptionThai,
+                                    color = Color.White.copy(alpha = 0.74f),
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "เปิดลิงก์",
+                                color = Color(0xFFFFB56B),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                SquishClickable(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        .padding(horizontal = 20.dp, vertical = 9.dp)
+                ) {
+                    Text(text = "ปิด", color = Color.White, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact Audio / EQ sheet: live Media Volume slider + Mute toggle (no background service)
+ * + direct launch buttons for every detected head-unit EQ / DSP app.
+ * Safely guards against SecurityException (DND policy) and zero/invalid maxVolume.
+ */
+@Composable
+fun AudioEqDialog(
+    eqApps: List<InstalledApp>,
+    appRepository: AppRepository,
+    onLaunchApp: (String) -> Unit,
+    onOpenSystemEq: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val audioManager = remember {
+        runCatching {
+            context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        }.getOrNull()
+    }
+    val rawMax = remember(audioManager) {
+        runCatching { audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 0 }.getOrDefault(0)
+    }
+    val volumeSupported = audioManager != null && rawMax > 0
+    val maxVolume = rawMax.coerceAtLeast(1)
+
+    var currentVolume by remember(audioManager, maxVolume) {
+        val initial = runCatching {
+            audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
+        }.getOrDefault(0).coerceIn(0, maxVolume)
+        mutableIntStateOf(initial)
+    }
+    var lastNonZeroVolume by remember(maxVolume) {
+        mutableIntStateOf(if (currentVolume > 0) currentVolume else (maxVolume / 3).coerceAtLeast(1))
+    }
+    var warnedBlocked by remember { mutableStateOf(false) }
+
+    fun applyVolume(target: Int) {
+        if (!volumeSupported) return
+        val clamped = target.coerceIn(0, maxVolume)
+        val ok = runCatching {
+            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, clamped, 0)
+            true
+        }.getOrDefault(false)
+        if (ok) {
+            currentVolume = clamped
+            if (clamped > 0) lastNonZeroVolume = clamped
+        } else if (!warnedBlocked) {
+            warnedBlocked = true
+            Toast.makeText(
+                context,
+                "อุปกรณ์ไม่อนุญาตปรับเสียงจากแอปนี้",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val volumePct = if (volumeSupported) {
+        ((currentVolume.toFloat() / maxVolume.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+    } else {
+        0
+    }
+    val isMuted = currentVolume == 0
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xC8080A12))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .heightIn(max = 540.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xF5191B2C))
+                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                .clickable(enabled = false) {}
+                .padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "ปรับเสียง / EQ ลำโพง",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = when {
+                        !volumeSupported -> "ไม่รองรับแถบเสียง"
+                        isMuted -> "ปิดเสียงอยู่"
+                        else -> "$volumePct%"
+                    },
+                    color = if (isMuted) Color(0xFFFF9E80) else Color(0xFFFFD3A5),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (volumeSupported) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SquishClickable(
+                            onClick = { applyVolume(currentVolume - 1) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(text = "−", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Slider(
+                            value = currentVolume.toFloat(),
+                            onValueChange = { applyVolume(it.roundToInt()) },
+                            valueRange = 0f..maxVolume.toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color(0xFFFFB067),
+                                activeTrackColor = Color(0xFFF58A38),
+                                inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        SquishClickable(
+                            onClick = { applyVolume(currentVolume + 1) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(text = "+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SquishClickable(
+                            onClick = {
+                                if (isMuted) {
+                                    applyVolume(lastNonZeroVolume.coerceIn(1, maxVolume))
+                                } else {
+                                    applyVolume(0)
+                                }
+                            },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .background(
+                                    if (isMuted) Color(0x55E55353) else Color.White.copy(alpha = 0.14f),
+                                    CircleShape
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isMuted) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.26f),
+                                    CircleShape
+                                )
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isMuted) CarIcons.VolumeOff else CarIcons.VolumeUp,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (isMuted) "เปิดเสียง" else "ปิดเสียง (Mute)",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (eqApps.isNotEmpty()) {
+                        "แอปปรับเสียง / EQ ในเครื่อง (คุม DSP ลำโพงรถโดยตรง)"
+                    } else {
+                        "ปรับแต่งเสียง / อีควอไลเซอร์"
+                    },
+                    color = Color(0xFFFFCA8A),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+
+                if (eqApps.isNotEmpty()) {
+                    eqApps.forEach { eqApp ->
+                        SquishClickable(
+                            onClick = {
+                                onDismiss()
+                                onLaunchApp(eqApp.packageName)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                AppIconView(
+                                    packageName = eqApp.packageName,
+                                    appRepository = appRepository,
+                                    size = 38.dp,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = eqApp.label,
+                                        color = Color.White,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "แตะเพื่อเปิดปรับเสียง / EQ",
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    SquishClickable(
+                        onClick = {
+                            onDismiss()
+                            onOpenSystemEq()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = "เปิดหน้าปรับเสียงของระบบ Android",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    SquishClickable(
+                        onClick = { onOpenUrl(SmartShortcuts.EQUALIZER314_URL) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = "ยังไม่พบแอป EQ ในเครื่อง — ดู Equalizer314 โอเพนซอร์สบน GitHub",
+                            color = Color(0xFFFFB56B),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                SquishClickable(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .background(Color.White.copy(alpha = 0.14f), CircleShape)
+                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                        .padding(horizontal = 20.dp, vertical = 9.dp)
+                ) {
+                    Text(text = "ปิด", color = Color.White, fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Long-press action dialog for apps inside the App Drawer:
+ * Pin/Unpin Favorite + Hide/Unhide from App Drawer (never uninstalls or disables real apps).
+ */
+@Composable
+fun DrawerAppActionDialog(
+    app: InstalledApp,
+    isPinned: Boolean,
+    isHidden: Boolean,
+    onTogglePin: () -> Unit,
+    onToggleHide: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xB8080A12))
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .width(360.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xF51B1E2E))
+                .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(22.dp))
+                .clickable(enabled = false) {}
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = app.label,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "การซ่อนจะซ่อนเฉพาะในหน้าแอปทั้งหมดของ Launcher ไม่ได้ลบแอปออกจากเครื่อง",
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+
+            DialogActionButton(
+                text = if (isPinned) "นำออกจากแอปโปรด" else "ปักหมุดเป็นแอปโปรด",
+                onClick = {
+                    onTogglePin()
+                    onDismiss()
+                }
+            )
+            DialogActionButton(
+                text = if (isHidden) "เลิกซ่อน (แสดงกลับในหน้าแอปทั้งหมด)" else "ซ่อนจากหน้าแอปทั้งหมด",
+                onClick = {
+                    onToggleHide()
+                    onDismiss()
+                }
+            )
+            DialogActionButton(
+                text = "ปิด",
+                secondary = true,
+                onClick = onDismiss
+            )
+        }
+    }
+}

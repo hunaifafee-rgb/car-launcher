@@ -1,8 +1,8 @@
-# Car Launcher v1.2.0 (Nuwa Automotive Minimal Launcher)
+# Car Launcher v1.3.0 (Nuwa Automotive Minimal Launcher)
 
 Custom Android Launcher แบบ Minimal Automotive Dashboard พัฒนาด้วย **Kotlin + Jetpack Compose** สำหรับจอ Android ในรถยนต์ (ออกแบบและปรับจูนเฉพาะสำหรับสเปก RAM 2GB / ชิปตระกูล 8256 / MT8163, Android 9+, จอ 1280×800 และ 1024×600)
 
-เวอร์ชัน **1.2.0 (versionCode 3)** แยกเป็น 2 ไฟล์ และเพิ่มระบบ **ตรวจอัปเดตในแอป** จาก GitHub Releases (hunaifafee-rgb/car-launcher) และยังใช้ไอคอนแอปภาพ Sunset Glass ใหม่ (เข็มทิศ/มาตรวัดสีขาวบนพื้นไล่สีส้ม-ม่วง) ครบทุกความละเอียด รวมถึงไอคอนแบบ Adaptive บน Android 8 ขึ้นไป
+เวอร์ชัน **1.3.0 (versionCode 4)** แยกเป็น 2 ไฟล์ และเพิ่มระบบ **ตรวจอัปเดตในแอป** จาก GitHub Releases (hunaifafee-rgb/car-launcher) และยังใช้ไอคอนแอปภาพ Sunset Glass ใหม่ (เข็มทิศ/มาตรวัดสีขาวบนพื้นไล่สีส้ม-ม่วง) ครบทุกความละเอียด รวมถึงไอคอนแบบ Adaptive บน Android 8 ขึ้นไป
 
 ## เลือกไฟล์ให้ถูก: safe หรือ full
 
@@ -10,8 +10,8 @@ Custom Android Launcher แบบ Minimal Automotive Dashboard พัฒนา�
 
 | ไฟล์ | ใช้เมื่อ | การคุมเพลง |
 | --- | --- | --- |
-| `releases/v1.2.0/CarLauncher-safe-v1.2.0.apk` | **แนะนำสำหรับมือถือ/เครื่องที่เปิด Google Play Protect Enhanced Fraud Protection** | ไม่มีบริการอ่านการแจ้งเตือน ปุ่มย้อนกลับ/เล่น-หยุด/ถัดไปส่งคำสั่งสื่อของระบบจริง และแตะการ์ดเพลงเพื่อเปิดแอปเพลงที่ติดตั้งอยู่ สถานะแสดงจาก `AudioManager.isMusicActive` จริง (`กำลังเล่นเพลง` / `พร้อมคุมเพลง`) ไม่ใส่ชื่อเพลงปลอม |
-| `releases/v1.2.0/CarLauncher-full-v1.2.0.apk` | จอรถหรือเครื่องที่ต้องการชื่อเพลง ศิลปิน และปกอัลบั้มจาก MediaSession | ใช้ `MediaNotificationListenerService` และต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน |
+| `releases/v1.3.0/CarLauncher-safe-v1.3.0.apk` | **แนะนำสำหรับมือถือ/เครื่องที่เปิด Google Play Protect Enhanced Fraud Protection** | ไม่มีบริการอ่านการแจ้งเตือน ปุ่มย้อนกลับ/เล่น-หยุด/ถัดไปส่งคำสั่งสื่อของระบบจริง และแตะการ์ดเพลงเพื่อเปิดแอปเพลงที่ติดตั้งอยู่ สถานะแสดงจาก `AudioManager.isMusicActive` จริง (`กำลังเล่นเพลง` / `พร้อมคุมเพลง`) ไม่ใส่ชื่อเพลงปลอม |
+| `releases/v1.3.0/CarLauncher-full-v1.3.0.apk` | จอรถหรือเครื่องที่ต้องการชื่อเพลง ศิลปิน และปกอัลบั้มจาก MediaSession | ใช้ `MediaNotificationListenerService` และต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน |
 
 ### ทำไมต้องมีรุ่น safe
 Google Play Protect **Enhanced Fraud Protection** สามารถบล็อกการติดตั้งแอปที่ sideload จากอินเทอร์เน็ตแบบห้ามติดตั้งต่อได้ เมื่อแอปประกาศสิทธิ์อ่อนไหวบางตัว โดยเฉพาะบริการที่ผูกกับ `BIND_NOTIFICATION_LISTENER_SERVICE` รุ่น 1.0.0 มีบริการนี้ จึงโดนบล็อกบนมือถือ
@@ -20,7 +20,19 @@ Google Play Protect **Enhanced Fraud Protection** สามารถบล็อ
 
 ข้อควรรู้: Play Protect ยังอาจขึ้นหน้าสแกนแอปที่ไม่รู้จักตามปกติสำหรับไฟล์ที่ติดตั้งนอก Play Store ซึ่งผู้ใช้เลือกสแกนแล้วติดตั้งต่อได้ ต่างจากหน้าบล็อกแบบห้ามติดตั้งของ Enhanced Fraud Protection
 
-## ใหม่ใน v1.2.0: ตรวจอัปเดตในแอป
+## ใหม่ใน v1.3.0 (versionCode 4)
+
+- **ไอคอนแอปโฉมใหม่ Sunset Glass:** สร้างใหม่ครบทุกความละเอียด (legacy square/round + adaptive 432×432 จัดระยะ safe-zone กึ่งกลางคมชัดไม่โดนตัดขอบ)
+- **ป๊อปอัป "มีอะไรใหม่" (What's New):** เด้งสรุปรายการที่อัปเดตอัตโนมัติ 1 ครั้งเมื่ออัปเป็นเวอร์ชันใหม่ และกดเปิดดูย้อนหลังได้จากปุ่ม `v1.3.0 • มีอะไรใหม่` ในหน้า `ดูทั้งหมด`
+- **แก้หน้าตาตามจอรถจริง (1280×800 & 1024×600):**
+  - หน้า `แอปทั้งหมด` พื้นหลังทึบขึ้น (~95%) ไม่มีหน้าหลักซ้อนทะลุ และเพิ่มระยะขอบล่างของกรอบป้ายชื่อแอปไม่ให้สระ/วรรณยุกต์ไทยชนขอบ
+  - หน้าหลักจัดบาลานซ์ใหม่ ลดช่องว่างโล่ง, ตัดคำ `บลูทูธ` ซ้ำในการ์ดเพลง, ขยายปุ่มคุมเพลงใหญ่กดง่ายตอนขับ, เพิ่มไอคอนนำทางและปรับสีปุ่ม `เปิดแผนที่นำทาง` ให้เข้าชุด Sunset Glass, จัดกรอบไอคอนแอปโปรดให้สม่ำเสมอและตัวหนังสืออ่านชัดขึ้น
+- **ปุ่มลัด YouTube ไม่มีโฆษณา:** ตรวจจับและเปิดแอปอัตโนมัติตามลำดับ (`NewPipe` → `PipePipe` → `LibreTube` → `Pure Tuber` → `YouTube`) กดค้างเพื่อเลือกแอปอื่นหรือเปิดลิงก์ GitHub Releases (ไม่ฝัง APK แอปอื่นลงใน Launcher)
+- **ปุ่มปรับเสียง / EQ ในตัว:** แถบเพิ่ม–ลดเสียงสื่อ + ปิดเสียง (Mute) แบบไม่รันเบื้องหลัง พร้อมตรวจจับและเปิดแอปปรับเสียง/DSP ติดเครื่องทุกตัว (เช่น `อีควอไลเซอร์` และ `Echo EQ`)
+- **ซ่อนแอปซ้ำ / แอปโรงงาน:** กดค้างที่แอปในหน้า `แอปทั้งหมด` เพื่อซ่อนหรือกู้คืนได้ทุกเมื่อผ่านปุ่ม `ที่ซ่อน (N)` (ซ่อนเฉพาะรายการใน Launcher ไม่ได้ลบแอปจริง)
+- **ปรับปรุงเสถียรภาพ (Android 8/9 & Android 14):** ใช้ `ContextCompat.registerReceiver` ตามกฎ API 34, กันแครช `AudioManager`/DND, จัดการปุ่ม Back ปิดป๊อปอัป, และกรองแอปที่ถูกถอนออกแล้วออกจากตัวนับ `ที่ซ่อน`
+
+## ตรวจอัปเดตในแอป (ตั้งแต่ v1.2.0)
 
 - ปุ่ม **`ตรวจอัปเดต`** อยู่ในหน้า **`ดูทั้งหมด`** (แถบด้านบน) และในหน้า **`สิทธิ์`** หน้าจอหลักยังโล่งเหมือนเดิม
 - แอปจะเช็กอัปเดต **เฉพาะเมื่อกดปุ่มเท่านั้น** ไม่มีการเช็กเบื้องหลัง ไม่มี WorkManager และไม่มี Foreground Service
@@ -131,7 +143,7 @@ adb install -r CarLauncher-safe-v1.2.0.apk
 cd /workspace/car-launcher
 ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:testReleaseUnitTest :app:assembleRelease
 ```
-ไฟล์ Release APK ที่ลงนามแล้วจะอยู่ที่ `app/build/outputs/apk/release/app-release.apk` (และก๊อปปี้ไว้ที่ `releases/v1.2.0/CarLauncher-safe-v1.2.0.apk`)
+ไฟล์ Release APK ที่ลงนามแล้วจะอยู่ที่ `app/build/outputs/apk/release/app-release.apk` (และก๊อปปี้ไว้ที่ `releases/v1.3.0/CarLauncher-safe-v1.3.0.apk`)
 
 
 ## Build รุ่น safe และ full
@@ -143,5 +155,5 @@ ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:assembleSafeReleas
 - `app/build/outputs/apk/full/release/app-full-release.apk`
 
 ไฟล์ที่คัดลอกไว้ส่งมอบ:
-- `releases/v1.2.0/CarLauncher-safe-v1.2.0.apk`
-- `releases/v1.2.0/CarLauncher-full-v1.2.0.apk`
+- `releases/v1.3.0/CarLauncher-safe-v1.3.0.apk`
+- `releases/v1.3.0/CarLauncher-full-v1.3.0.apk`

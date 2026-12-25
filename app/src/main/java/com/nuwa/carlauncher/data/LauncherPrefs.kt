@@ -63,6 +63,18 @@ object FavoriteSlotsCodec {
     }
 }
 
+object HiddenPackagesCodec {
+    private const val DELIM = "|"
+
+    fun encode(packages: Set<String>): String =
+        packages.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString(DELIM)
+
+    fun decode(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split(DELIM).map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+}
+
 class LauncherPrefs(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -112,6 +124,19 @@ class LauncherPrefs(context: Context) {
         prefs.edit().putString(KEY_NAV_PKG, packageName).apply()
     }
 
+    fun getLastSeenVersionCode(): Int = prefs.getInt(KEY_LAST_SEEN_VERSION, 0)
+
+    fun setLastSeenVersionCode(versionCode: Int) {
+        prefs.edit().putInt(KEY_LAST_SEEN_VERSION, versionCode).apply()
+    }
+
+    fun getHiddenPackages(): Set<String> =
+        HiddenPackagesCodec.decode(prefs.getString(KEY_HIDDEN_PKGS, null))
+
+    fun setHiddenPackages(packages: Set<String>) {
+        prefs.edit().putString(KEY_HIDDEN_PKGS, HiddenPackagesCodec.encode(packages)).apply()
+    }
+
     fun getCachedWeather(): CachedWeather? {
         val ts = prefs.getLong(KEY_WEATHER_TS, 0L)
         if (ts <= 0L) return null
@@ -136,6 +161,8 @@ class LauncherPrefs(context: Context) {
         private const val KEY_AUTO_PLAY = "auto_play_music"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_NAV_PKG = "nav_app_package"
+        private const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
+        private const val KEY_HIDDEN_PKGS = "hidden_packages"
         private const val KEY_WEATHER_TEMP = "weather_temp"
         private const val KEY_WEATHER_CODE = "weather_code"
         private const val KEY_WEATHER_TS = "weather_timestamp"
