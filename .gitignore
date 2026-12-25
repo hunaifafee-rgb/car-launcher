@@ -1,0 +1,21 @@
+# Build outputs
+build/
+app/build/
+.gradle/
+.kotlin/
+releases/
+*.apk
+*.aab
+*.idsig
+
+# Secrets / signing (never commit)
+keystore/
+*.jks
+*.keystore
+keystore.properties
+
+# Local config / IDE
+local.properties
+.idea/
+*.iml
+.DS_Store
