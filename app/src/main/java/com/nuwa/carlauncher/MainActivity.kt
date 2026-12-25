@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Bundle
@@ -26,30 +27,53 @@ import androidx.lifecycle.lifecycleScope
 import com.nuwa.carlauncher.data.AppRepository
 import com.nuwa.carlauncher.data.DashboardFormatters
 import com.nuwa.carlauncher.data.FavoriteSlotsCodec
+import com.nuwa.carlauncher.data.InstalledApp
 import com.nuwa.carlauncher.data.LauncherPrefs
+import com.nuwa.carlauncher.data.LauncherThemeMode
+import com.nuwa.carlauncher.data.SettingsBackup
 import com.nuwa.carlauncher.data.SmartShortcuts
+import com.nuwa.carlauncher.data.SystemStatusManager
 import com.nuwa.carlauncher.data.WeatherService
 import com.nuwa.carlauncher.data.WhatsNew
 import com.nuwa.carlauncher.media.MediaControllerManager
 import com.nuwa.carlauncher.ui.LauncherScreen
 import com.nuwa.carlauncher.ui.LauncherUiState
+import com.nuwa.carlauncher.update.UpdateCheckResult
+import com.nuwa.carlauncher.update.UpdateChecker
+import com.nuwa.carlauncher.update.UpdateClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: LauncherPrefs
     private lateinit var appRepository: AppRepository
     private lateinit var weatherService: WeatherService
-    private lateinit var statusManager: com.nuwa.carlauncher.data.SystemStatusManager
+    private lateinit var statusManager: SystemStatusManager
     private lateinit var mediaManager: MediaControllerManager
+    private lateinit var audioManager: AudioManager
+    private lateinit var updateClient: UpdateClient
 
     private var uiState by mutableStateOf(LauncherUiState())
     private var showDrawer by mutableStateOf(false)
     private var showWhatsNew by mutableStateOf(false)
+    private var showCockpitSettings by mutableStateOf(false)
+    private var showDuplicateCleanup by mutableStateOf(false)
+    private var showUpdateDialog by mutableStateOf(false)
+    private var usePreloadedUpdate by mutableStateOf(false)
+
     private var autoPlayTriggered = false
     private var timeReceiverRegistered = false
     private var packageReceiverRegistered = false
+    private var lastNonZeroVolume = 5
+    private var lastNonZeroDimmer = 35
+    private var autoUpdateJob: Job? = null
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -64,6 +88,77 @@ class MainActivity : ComponentActivity() {
                 "ยังไม่ได้อนุญาตพิกัด — ความเร็วและอากาศจะเว้นว่างไว้",
                 Toast.LENGTH_SHORT
             ).show()
+        }
+    }
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = SettingsBackup.encode(
+                        SettingsBackup.fromPrefs(prefs, BuildConfig.VERSION_NAME)
+                    )
+                    contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(json.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: error("Cannot open output stream")
+                }.isSuccess
+            }
+            Toast.makeText(
+                this@MainActivity,
+                if (ok) "ส่งออกไฟล์สำรองการตั้งค่าเรียบร้อย" else "ส่งออกไฟล์สำรองไม่สำเร็จ",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val parsed = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(4096)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 512 * 1024) return@use null
+                            out.write(buf, 0, n)
+                        }
+                        SettingsBackup.decode(out.toString("UTF-8"))
+                    }
+                }.getOrNull()
+            }
+            if (parsed != null) {
+                SettingsBackup.applyToPrefs(prefs, parsed)
+                val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                if (parsed.nightDimmerPercent > 0) {
+                    lastNonZeroDimmer = parsed.nightDimmerPercent
+                }
+                uiState = uiState.copy(
+                    favoriteSlots = prefs.getFavoriteSlots(),
+                    hiddenPackages = prefs.getHiddenPackages(),
+                    themeMode = parsed.themeMode,
+                    isNightActive = parsed.themeMode.resolveDark(hour),
+                    autoPlayMusic = parsed.autoPlayMusic,
+                    navPackage = parsed.navPackage,
+                    nightDimmerPercent = parsed.nightDimmerPercent,
+                    speedAlertLimitKmh = parsed.speedAlertLimitKmh,
+                    autoCheckUpdates = parsed.autoCheckUpdates,
+                    autoDownloadWifi = parsed.autoDownloadWifi
+                )
+                Toast.makeText(this@MainActivity, "นำเข้าการตั้งค่าเรียบร้อยแล้ว", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this@MainActivity, "ไฟล์สำรองไม่ถูกต้องหรือเสียหาย", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -83,8 +178,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Edge-to-edge with transparent system bars where Android 8/9+ allows,
-        // while LauncherScreen uses safeDrawingPadding() so content never clips under head-unit bars.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")
         runCatching {
@@ -98,8 +191,13 @@ class MainActivity : ComponentActivity() {
         prefs = LauncherPrefs(this)
         appRepository = AppRepository(this)
         weatherService = WeatherService(prefs)
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        updateClient = UpdateClient(applicationContext)
 
-        statusManager = com.nuwa.carlauncher.data.SystemStatusManager(
+        val savedDimmer = prefs.getNightDimmerPercent()
+        if (savedDimmer > 0) lastNonZeroDimmer = savedDimmer
+
+        statusManager = SystemStatusManager(
             context = this,
             onNetworkChanged = { net ->
                 runOnUiThread {
@@ -110,6 +208,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (speedMps != null) {
                         uiState = uiState.copy(
+                            speedKmh = DashboardFormatters.speedMpsToKmh(speedMps),
                             speedText = DashboardFormatters.formatSpeedKmh(speedMps)
                         )
                     }
@@ -133,13 +232,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Initial state from real preferences & cached weather
         val cal = Calendar.getInstance()
         val themeMode = prefs.getThemeMode()
         uiState = LauncherUiState(
             clockText = DashboardFormatters.formatClock(cal),
             dateText = DashboardFormatters.formatThaiDate(cal),
             networkState = statusManager.readCurrentNetworkState(),
+            speedKmh = null,
             speedText = DashboardFormatters.formatSpeedKmh(null),
             hasLocationPermission = statusManager.hasLocationPermission(),
             weather = weatherService.getValidCachedWeather(),
@@ -149,19 +248,26 @@ class MainActivity : ComponentActivity() {
             themeMode = themeMode,
             isNightActive = themeMode.resolveDark(cal.get(Calendar.HOUR_OF_DAY)),
             navPackage = prefs.getNavigationPackage(),
-            isDefaultHome = checkIsDefaultHome()
+            isDefaultHome = checkIsDefaultHome(),
+            nightDimmerPercent = savedDimmer,
+            speedAlertLimitKmh = prefs.getSpeedAlertLimitKmh(),
+            autoCheckUpdates = prefs.isAutoCheckUpdates(),
+            autoDownloadWifi = prefs.isAutoDownloadWifi()
         )
+        syncVolumeState()
 
-        // Show What's New dialog automatically once after updating to a newer versionCode
         if (WhatsNew.shouldShowWhatsNew(prefs.getLastSeenVersionCode(), BuildConfig.VERSION_CODE)) {
             showWhatsNew = true
         }
 
-        // Back button closes What's New or App Drawer instead of exiting the launcher
+        // Back button closes the topmost modal cleanly instead of exiting the launcher
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
                     showWhatsNew -> dismissWhatsNew()
+                    showCockpitSettings -> showCockpitSettings = false
+                    showDuplicateCleanup -> showDuplicateCleanup = false
+                    showUpdateDialog -> showUpdateDialog = false
                     showDrawer -> showDrawer = false
                 }
             }
@@ -175,10 +281,31 @@ class MainActivity : ComponentActivity() {
                 appRepository = appRepository,
                 showDrawer = showDrawer,
                 showWhatsNew = showWhatsNew,
+                showCockpitSettings = showCockpitSettings,
+                showDuplicateCleanup = showDuplicateCleanup,
+                showUpdateDialog = showUpdateDialog,
                 onSetShowDrawer = { showDrawer = it },
                 onShowWhatsNew = { showWhatsNew = true },
                 onDismissWhatsNew = { dismissWhatsNew() },
+                onShowCockpitSettings = { showCockpitSettings = true },
+                onDismissCockpitSettings = { showCockpitSettings = false },
+                onShowDuplicateCleanup = { showDuplicateCleanup = true },
+                onDismissDuplicateCleanup = { showDuplicateCleanup = false },
+                onShowUpdateDialog = { preload ->
+                    usePreloadedUpdate = preload
+                    showUpdateDialog = true
+                },
+                onDismissUpdateDialog = { showUpdateDialog = false },
+                usePreloadedUpdate = usePreloadedUpdate,
+                onDismissAutoUpdateBanner = { dismissAutoUpdateBanner() },
                 onLaunchApp = { pkg -> appRepository.launchApp(pkg) },
+                onLaunchCarShortcut = { app, label ->
+                    if (app != null) {
+                        appRepository.launchApp(app.packageName)
+                    } else {
+                        Toast.makeText(this, "ไม่พบแอป $label ในเครื่อง", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onLaunchNavigation = { appRepository.launchNavigation(uiState.navPackage) },
                 onOpenUrl = { url -> openExternalUrl(url) },
                 onOpenSystemEq = { openSystemAudioEffectPanel() },
@@ -190,15 +317,27 @@ class MainActivity : ComponentActivity() {
                 onOpenHomeSettings = { openHomeSettings() },
                 onOpenNotificationSettings = { mediaManager.openMediaSetup() },
                 onRequestLocationPermission = { requestLocationPermission() },
-                onCycleThemeMode = {
-                    val next = uiState.themeMode.next()
-                    prefs.setThemeMode(next)
-                    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                    uiState = uiState.copy(
-                        themeMode = next,
-                        isNightActive = next.resolveDark(hour)
-                    )
+                onCycleThemeMode = { applyThemeMode(uiState.themeMode.next()) },
+                onSetThemeMode = { mode -> applyThemeMode(mode) },
+                onSetNightDimmer = { pct -> applyNightDimmer(pct) },
+                onToggleNightDimmerQuick = { toggleNightDimmerQuick() },
+                onSetSpeedAlertLimit = { limit ->
+                    prefs.setSpeedAlertLimitKmh(limit)
+                    uiState = uiState.copy(speedAlertLimitKmh = prefs.getSpeedAlertLimitKmh())
                 },
+                onToggleAutoCheckUpdates = { enabled ->
+                    prefs.setAutoCheckUpdates(enabled)
+                    uiState = uiState.copy(autoCheckUpdates = enabled)
+                },
+                onToggleAutoDownloadWifi = { enabled ->
+                    prefs.setAutoDownloadWifi(enabled)
+                    uiState = uiState.copy(autoDownloadWifi = enabled)
+                },
+                onVolumeDown = { adjustVolumeStep(-1) },
+                onVolumeToggleMute = { toggleMute() },
+                onVolumeUp = { adjustVolumeStep(+1) },
+                onExportBackup = { startExportBackup() },
+                onImportBackup = { startImportBackup() },
                 onMediaPrev = { mediaManager.skipPrevious() },
                 onMediaPlayPause = { mediaManager.playPause() },
                 onMediaNext = { mediaManager.skipNext() },
@@ -220,6 +359,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onTogglePinFavorite = { pkg -> togglePinFavorite(pkg) },
                 onToggleHideApp = { pkg -> toggleHideApp(pkg) },
+                onHideMultipleApps = { pkgs -> hideMultipleApps(pkgs) },
                 onUnhideAllApps = { unhideAllApps() },
                 onSetNavigationApp = { pkg ->
                     prefs.setNavigationPackage(pkg)
@@ -229,7 +369,6 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        // Auto-play music once on startup if enabled
         if (prefs.isAutoPlayMusic() && !autoPlayTriggered) {
             autoPlayTriggered = true
             lifecycleScope.launch {
@@ -249,6 +388,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshClockAndTheme()
+        syncVolumeState()
         val hasLoc = statusManager.hasLocationPermission()
         uiState = uiState.copy(
             hasLocationPermission = hasLoc,
@@ -258,6 +398,7 @@ class MainActivity : ComponentActivity() {
             statusManager.startLocationUpdates()
         }
         mediaManager.refresh()
+        maybeRunAutoUpdateCheck()
     }
 
     override fun onPause() {
@@ -272,6 +413,150 @@ class MainActivity : ComponentActivity() {
         mediaManager.stop()
     }
 
+    private fun applyThemeMode(mode: LauncherThemeMode) {
+        prefs.setThemeMode(mode)
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        uiState = uiState.copy(
+            themeMode = mode,
+            isNightActive = mode.resolveDark(hour)
+        )
+    }
+
+    private fun applyNightDimmer(percent: Int) {
+        val clamped = percent.coerceIn(0, LauncherPrefs.MAX_DIMMER_PERCENT)
+        if (clamped > 0) lastNonZeroDimmer = clamped
+        prefs.setNightDimmerPercent(clamped)
+        uiState = uiState.copy(nightDimmerPercent = clamped)
+    }
+
+    private fun toggleNightDimmerQuick() {
+        val target = if (uiState.nightDimmerPercent > 0) 0 else lastNonZeroDimmer.coerceIn(20, 60)
+        applyNightDimmer(target)
+    }
+
+    private fun syncVolumeState() {
+        runCatching {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (maxVol <= 0) {
+                uiState = uiState.copy(volumePercent = 0, isMuted = true)
+                return
+            }
+            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+            if (cur > 0) lastNonZeroVolume = cur
+            val pct = ((cur * 100f) / maxVol).roundToInt().coerceIn(0, 100)
+            uiState = uiState.copy(volumePercent = pct, isMuted = cur == 0)
+        }
+    }
+
+    private fun adjustVolumeStep(delta: Int) {
+        runCatching {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (maxVol <= 0) return
+            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+            val next = (cur + delta).coerceIn(0, maxVol)
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
+            if (next > 0) lastNonZeroVolume = next
+            syncVolumeState()
+        }.onFailure {
+            Toast.makeText(this, "ระบบไม่อนุญาตให้ปรับเสียงในขณะนี้", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun toggleMute() {
+        runCatching {
+            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            if (maxVol <= 0) return
+            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+            val target = if (cur > 0) {
+                lastNonZeroVolume = cur
+                0
+            } else {
+                lastNonZeroVolume.coerceIn(1, maxVol)
+            }
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            syncVolumeState()
+        }.onFailure {
+            Toast.makeText(this, "ระบบไม่อนุญาตให้ปิด/เปิดเสียงในขณะนี้", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun maybeRunAutoUpdateCheck() {
+        if (autoUpdateJob?.isActive == true) return
+        val nowMs = System.currentTimeMillis()
+        if (!UpdateChecker.shouldAutoCheck(prefs.isAutoCheckUpdates(), prefs.getLastUpdateCheckMs(), nowMs)) {
+            return
+        }
+        val net = statusManager.readCurrentNetworkState()
+        if (!net.isOnline) return
+
+        prefs.setLastUpdateCheckMs(nowMs)
+        autoUpdateJob = lifecycleScope.launch {
+            try {
+                val flavor = BuildConfig.FLAVOR_CHANNEL
+                val remote = updateClient.checkForUpdate(flavor)
+                when (UpdateChecker.evaluate(remote, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)) {
+                    is UpdateCheckResult.UpToDate -> {
+                        withContext(Dispatchers.IO) { updateClient.clearStaleFiles(null) }
+                        prefs.setReadyApk(0, null)
+                        uiState = uiState.copy(autoUpdateRelease = null, autoUpdateFile = null)
+                    }
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        val remoteCode = remote.versionCode ?: 0
+                        if (remoteCode > 0 && remoteCode == prefs.getDismissedUpdateVersionCode()) return@launch
+                        uiState = uiState.copy(autoUpdateRelease = remote)
+
+                        val cached = updateClient.cachedApk(remote.apk.fileName)
+                        val alreadyVerified = withContext(Dispatchers.IO) {
+                            cached.isFile && UpdateChecker.verifyFile(cached, remote.apk.sha256)
+                        }
+                        if (alreadyVerified) {
+                            prefs.setReadyApk(remoteCode, cached.name)
+                            uiState = uiState.copy(autoUpdateRelease = remote, autoUpdateFile = cached)
+                            return@launch
+                        }
+
+                        if (prefs.isAutoDownloadWifi() && statusManager.isUnmeteredNetwork()) {
+                            withContext(Dispatchers.IO) { updateClient.clearStaleFiles(null) }
+                            val downloaded: File = updateClient.downloadApk(remote.apk) {}
+                            prefs.setReadyApk(remoteCode, downloaded.name)
+                            uiState = uiState.copy(autoUpdateRelease = remote, autoUpdateFile = downloaded)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Silent by design: never spam error Toasts on automatic checks
+            }
+        }
+    }
+
+    private fun dismissAutoUpdateBanner() {
+        val code = uiState.autoUpdateRelease?.versionCode ?: 0
+        if (code > 0) {
+            prefs.setDismissedUpdateVersionCode(code)
+        }
+        uiState = uiState.copy(autoUpdateRelease = null, autoUpdateFile = null)
+    }
+
+    private fun startExportBackup() {
+        try {
+            exportBackupLauncher.launch("carlauncher-backup-v${BuildConfig.VERSION_NAME}.json")
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "เครื่องนี้ไม่มีตัวจัดการไฟล์สำหรับบันทึกเอกสาร", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "ไม่สามารถเปิดหน้าบันทึกไฟล์สำรองได้", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startImportBackup() {
+        try {
+            importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "เครื่องนี้ไม่มีตัวจัดการไฟล์สำหรับเลือกเอกสาร", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "ไม่สามารถเปิดหน้าเลือกไฟล์สำรองได้", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun dismissWhatsNew() {
         showWhatsNew = false
         prefs.setLastSeenVersionCode(BuildConfig.VERSION_CODE)
@@ -279,18 +564,18 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshClockAndTheme() {
         val cal = Calendar.getInstance()
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val mode = uiState.themeMode
         uiState = uiState.copy(
             clockText = DashboardFormatters.formatClock(cal),
             dateText = DashboardFormatters.formatThaiDate(cal),
-            isNightActive = uiState.themeMode.resolveDark(hour)
+            isNightActive = mode.resolveDark(cal.get(Calendar.HOUR_OF_DAY))
         )
     }
 
     private fun reloadInstalledApps() {
         lifecycleScope.launch {
             val apps = appRepository.loadInstalledApps()
-            val slots = if (!prefs.isFavoritesInitialized()) {
+            val favorites = if (!prefs.isFavoritesInitialized()) {
                 val initial = appRepository.buildInitialFavoriteSlots(apps)
                 prefs.setFavoriteSlots(initial)
                 initial
@@ -299,37 +584,50 @@ class MainActivity : ComponentActivity() {
             }
             uiState = uiState.copy(
                 installedApps = apps,
-                favoriteSlots = slots
+                favoriteSlots = favorites
             )
         }
     }
 
-    private fun togglePinFavorite(pkg: String) {
-        val current = prefs.getFavoriteSlots().toMutableList()
-        val existingIdx = current.indexOf(pkg)
-        if (existingIdx >= 0) {
-            current[existingIdx] = null
-            prefs.setFavoriteSlots(current)
-            uiState = uiState.copy(favoriteSlots = current)
+    private fun togglePinFavorite(packageName: String) {
+        val slots = prefs.getFavoriteSlots().toMutableList()
+        val existingIndex = slots.indexOf(packageName)
+        if (existingIndex >= 0) {
+            slots[existingIndex] = null
+            prefs.setFavoriteSlots(slots)
+            uiState = uiState.copy(favoriteSlots = slots)
             Toast.makeText(this, "นำออกจากแอปโปรดแล้ว", Toast.LENGTH_SHORT).show()
-        } else {
-            val emptyIdx = current.indexOfFirst { it == null }
-            val targetIdx = if (emptyIdx >= 0) emptyIdx else FavoriteSlotsCodec.SLOT_COUNT - 1
-            current[targetIdx] = pkg
-            prefs.setFavoriteSlots(current)
-            uiState = uiState.copy(favoriteSlots = current)
-            Toast.makeText(this, "ปักหมุดไว้ที่แอปโปรดช่อง #${targetIdx + 1}", Toast.LENGTH_SHORT).show()
+            return
         }
+        val emptyIndex = slots.indexOfFirst { it.isNullOrBlank() }
+        if (emptyIndex >= 0) {
+            slots[emptyIndex] = packageName
+        } else {
+            slots[FavoriteSlotsCodec.SLOT_COUNT - 1] = packageName
+        }
+        prefs.setFavoriteSlots(slots)
+        uiState = uiState.copy(favoriteSlots = slots)
+        Toast.makeText(this, "ปักหมุดเป็นแอปโปรดแล้ว", Toast.LENGTH_SHORT).show()
     }
 
-    private fun toggleHideApp(pkg: String) {
-        val wasHidden = uiState.hiddenPackages.contains(pkg)
-        val updated = SmartShortcuts.toggleHiddenPackage(uiState.hiddenPackages, pkg)
-        prefs.setHiddenPackages(updated)
+    private fun toggleHideApp(packageName: String) {
+        val updated = prefs.toggleHiddenPackage(packageName)
+        uiState = uiState.copy(hiddenPackages = updated)
+        val isNowHidden = packageName in updated
+        Toast.makeText(
+            this,
+            if (isNowHidden) "ซ่อนแอปจากรายการแล้ว (กู้คืนได้ที่ 'ที่ซ่อน')" else "แสดงแอปกลับคืนแล้ว",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun hideMultipleApps(packages: Set<String>) {
+        if (packages.isEmpty()) return
+        val updated = prefs.addHiddenPackages(packages)
         uiState = uiState.copy(hiddenPackages = updated)
         Toast.makeText(
             this,
-            if (wasHidden) "แสดงแอปกลับในหน้าแอปทั้งหมดแล้ว" else "ซ่อนแอปจากหน้าแอปทั้งหมดแล้ว",
+            "ซ่อนแอปที่เลือก ${packages.size} รายการแล้ว (กู้คืนได้ทุกเมื่อ)",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -337,14 +635,15 @@ class MainActivity : ComponentActivity() {
     private fun unhideAllApps() {
         prefs.setHiddenPackages(emptySet())
         uiState = uiState.copy(hiddenPackages = emptySet())
-        Toast.makeText(this, "แสดงแอปที่ซ่อนทั้งหมดกลับแล้ว", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "แสดงแอปที่ซ่อนทั้งหมดกลับคืนแล้ว", Toast.LENGTH_SHORT).show()
     }
 
     private fun openExternalUrl(url: String) {
+        val clean = url.trim()
+        if (!clean.startsWith("https://")) return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(clean))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, "ไม่พบเบราว์เซอร์สำหรับเปิดลิงก์", Toast.LENGTH_SHORT).show()
@@ -354,18 +653,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openSystemAudioEffectPanel() {
+        val panelIntent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+            putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+            putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         try {
-            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
-                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
+            startActivity(panelIntent)
         } catch (_: Exception) {
             try {
                 startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
-                Toast.makeText(this, "ไม่พบหน้าปรับเสียงของระบบในเครื่องนี้", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "ไม่พบหน้าตั้งค่าอีควอไลเซอร์ในเครื่อง", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -386,18 +685,16 @@ class MainActivity : ComponentActivity() {
             try {
                 startActivity(Intent(Settings.ACTION_SETTINGS))
             } catch (_: Exception) {
-                Toast.makeText(this, "ไม่สามารถเปิดหน้าตั้งค่าได้", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "ไม่สามารถเปิดหน้าตั้งค่าหน้าหลักได้", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     private fun checkIsDefaultHome(): Boolean {
         return try {
-            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-            }
-            val resolveInfo = packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            resolveInfo?.activityInfo?.packageName == packageName
+            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val resolved = packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            resolved?.activityInfo?.packageName == packageName
         } catch (_: Exception) {
             false
         }

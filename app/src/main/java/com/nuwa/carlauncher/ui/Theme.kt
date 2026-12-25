@@ -26,9 +26,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Ultra-lightweight static gradient background cached with drawWithCache so gradients
- * are only computed once per screen size. Zero blur shaders, zero animated blobs,
- * zero heavy elevation layers — tuned for 2GB RAM / MT8163 Mali GPUs.
+ * Cockpit v2.0 iOS Liquid Glass-inspired static ambient background cached via drawWithCache.
+ * Zero blur shaders, zero RenderEffect, zero animated blobs, zero Modifier.shadow().
  */
 @Composable
 fun DashboardBackground(
@@ -41,69 +40,91 @@ fun DashboardBackground(
             val w = size.width
             val h = size.height
             if (isNightActive) {
-                // Dark Obsidian low-glare night driving theme
+                // Deep obsidian-midnight gradient (#080B14 -> #121528) with diffused indigo & soft sunset-amber horizon bloom
                 val baseBrush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF0A0D14),
-                        Color(0xFF131826),
-                        Color(0xFF0C1018)
+                        Color(0xFF080B14),
+                        Color(0xFF121528),
+                        Color(0xFF0B0E1A)
                     ),
                     start = Offset(0f, 0f),
                     end = Offset(w, h)
                 )
-                val subtleWarmGlow = Brush.radialGradient(
-                    colors = listOf(Color(0x283D2B56), Color.Transparent),
-                    center = Offset(w * 0.15f, h * 0.15f),
-                    radius = maxOf(w, h) * 0.65f
+                val ambientIndigo = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0x402D3E78),
+                        Color(0x1C1D2A54),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.84f, h * 0.14f),
+                    radius = maxOf(w, h) * 0.62f
+                )
+                val sunsetAmberBloom = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0x36A84C2C),
+                        Color(0x1C6A2E4E),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.16f, h * 0.86f),
+                    radius = maxOf(w, h) * 0.58f
+                )
+                val topWarmHint = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0x227D3B5E),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.24f, h * 0.12f),
+                    radius = maxOf(w, h) * 0.45f
                 )
                 onDrawBehind {
                     drawRect(brush = baseBrush)
-                    drawRect(brush = subtleWarmGlow)
+                    drawRect(brush = ambientIndigo)
+                    drawRect(brush = sunsetAmberBloom)
+                    drawRect(brush = topWarmHint)
                 }
             } else {
-                // Sunset Glass theme matching the reference mockup closely:
-                // Warm orange top-left -> deep plum/purple bottom-left -> peach/rose-amber top-right -> dusky rose bottom-right
+                // Refined Sunset Glass Day: deep twilight indigo-violet + luminous sunset coral/amber horizon
                 val diagBase = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFFF37D24),
-                        Color(0xFFC05860),
-                        Color(0xFF47276E)
+                        Color(0xFF1E183A),
+                        Color(0xFF301C48),
+                        Color(0xFF18142E)
                     ),
                     start = Offset(0f, 0f),
-                    end = Offset(w * 0.35f, h)
+                    end = Offset(w, h)
+                )
+                val topLeftSunset = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xD8EA733A),
+                        Color(0x7CC84D5C),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.12f, h * 0.08f),
+                    radius = maxOf(w, h) * 0.66f
                 )
                 val topRightPeach = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFFE7AD78),
-                        Color(0x88D98A6C),
+                        Color(0x90E29A6D),
+                        Color(0x3CA85B6E),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.88f, h * 0.08f),
-                    radius = maxOf(w, h) * 0.72f
+                    center = Offset(w * 0.88f, h * 0.14f),
+                    radius = maxOf(w, h) * 0.56f
                 )
-                val bottomLeftIndigo = Brush.radialGradient(
+                val bottomLeftPlum = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xEE352473),
-                        Color(0x884F2A75),
+                        Color(0xC8281D5A),
+                        Color(0x5843246A),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.06f, h * 0.96f),
-                    radius = maxOf(w, h) * 0.62f
-                )
-                val bottomRightRose = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xAA9A4D66),
-                        Color(0x44683A5E),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.92f, h * 0.88f),
-                    radius = maxOf(w, h) * 0.65f
+                    center = Offset(w * 0.08f, h * 0.94f),
+                    radius = maxOf(w, h) * 0.60f
                 )
                 onDrawBehind {
                     drawRect(brush = diagBase)
+                    drawRect(brush = topLeftSunset)
                     drawRect(brush = topRightPeach)
-                    drawRect(brush = bottomLeftIndigo)
-                    drawRect(brush = bottomRightRose)
+                    drawRect(brush = bottomLeftPlum)
                 }
             }
         },
@@ -112,81 +133,90 @@ fun DashboardBackground(
 }
 
 /**
- * Specular reflective frosted-glass surface with ZERO real-time blur and ZERO Modifier.shadow().
- * Uses translucent white vertical fill (0.20 -> 0.08) + crisp diagonal top-left specular border (0.45 -> 0.15).
+ * Faux iOS Liquid Glass card (zero blur cost):
+ * Smooth squircle radius (26dp default), multi-stop vertical frosted dark gradient,
+ * and a delicate 0.75dp top-lit specular border gradient (0.18f top -> 0.04f bottom).
  */
 @Composable
-fun GlassSurface(
+fun GlassCard(
     isNightActive: Boolean,
-    cornerRadius: Dp = 24.dp,
     modifier: Modifier = Modifier,
+    cornerRadius: Dp = 26.dp,
+    highlight: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
-    val fillBrush = remember(isNightActive) {
+    val fillBrush = remember(isNightActive, highlight) {
         if (isNightActive) {
             Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.11f),
-                    Color.White.copy(alpha = 0.04f)
-                )
+                colors = if (highlight) {
+                    listOf(Color(0xDE222844), Color(0xD215192E), Color(0xDA111426))
+                } else {
+                    listOf(Color(0xD81B2038), Color(0xCE14182C), Color(0xD6101324))
+                }
             )
         } else {
             Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.20f),
-                    Color.White.copy(alpha = 0.08f)
-                )
+                colors = if (highlight) {
+                    listOf(Color(0xBC322652), Color(0xA6231B3E), Color(0xB21C1634))
+                } else {
+                    listOf(Color(0xAA292046), Color(0x981E1838), Color(0xA218132E))
+                }
             )
         }
     }
-    val borderBrush = remember(isNightActive) {
-        if (isNightActive) {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    Color.White.copy(alpha = 0.09f)
-                )
+    val specularBorder = remember(isNightActive, highlight) {
+        val topAlpha = if (highlight) 0.28f else if (isNightActive) 0.18f else 0.24f
+        val midAlpha = if (isNightActive) 0.08f else 0.11f
+        val botAlpha = 0.04f
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = topAlpha),
+                Color.White.copy(alpha = midAlpha),
+                Color.White.copy(alpha = botAlpha)
             )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.45f),
-                    Color.White.copy(alpha = 0.15f)
-                )
-            )
-        }
+        )
     }
 
     Box(
         modifier = modifier
             .clip(shape)
             .background(fillBrush)
-            .border(width = 1.dp, brush = borderBrush, shape = shape),
+            .border(width = 0.75.dp, brush = specularBorder, shape = shape),
         content = content
     )
 }
 
 /**
- * Fast, lightweight press-squish clickable container (~0.93f scale, 100ms tween, no heavy ripple).
+ * Reusable delicate 0.75dp iOS Liquid Glass specular border brush for pills/tiles.
  */
+@Composable
+fun rememberLiquidGlassBorder(alphaTop: Float = 0.18f, alphaBottom: Float = 0.04f): Brush =
+    remember(alphaTop, alphaBottom) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = alphaTop),
+                Color.White.copy(alpha = alphaBottom)
+            )
+        )
+    }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SquishClickable(
+fun PressableScale(
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-    shape: Shape = RoundedCornerShape(18.dp),
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(20.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1f,
-        animationSpec = tween(durationMillis = 100),
-        label = "pressSquish"
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = tween(durationMillis = 80),
+        label = "press_scale"
     )
-
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -200,6 +230,37 @@ fun SquishClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
+        content = content
+    )
+}
+
+object DashboardColors {
+    val TextPrimary = Color.White
+    val TextSecondary = Color(0xCCFFFFFF)
+    val TextMuted = Color(0x8EFFFFFF)
+    val SunsetStart = Color(0xFFE86F38)
+    val SunsetEnd = Color(0xFFC94B5F)
+    val AccentGold = Color(0xFFF4C15D)
+    val WarningCoral = Color(0xFFFF5D5D)
+    val OnlineGreen = Color(0xFF4ADE80)
+    val OfflineMuted = Color(0x88FFFFFF)
+    val ReadyTeal = Color(0xFF2DD4BF)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SquishClickable(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    shape: Shape = RoundedCornerShape(18.dp),
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    PressableScale(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        shape = shape,
+        modifier = modifier,
         content = content
     )
 }

@@ -246,6 +246,20 @@ object UpdateChecker {
         }
         return sb.toString()
     }
+
+    const val DEFAULT_AUTO_CHECK_INTERVAL_MS: Long = 6L * 3600_000L
+
+    fun shouldAutoCheck(
+        enabled: Boolean,
+        lastCheckMs: Long,
+        nowMs: Long,
+        intervalMs: Long = DEFAULT_AUTO_CHECK_INTERVAL_MS
+    ): Boolean {
+        if (!enabled) return false
+        if (lastCheckMs <= 0L) return true
+        if (nowMs < lastCheckMs) return true
+        return (nowMs - lastCheckMs) >= intervalMs.coerceAtLeast(0L)
+    }
 }
 
 enum class UpdateError {

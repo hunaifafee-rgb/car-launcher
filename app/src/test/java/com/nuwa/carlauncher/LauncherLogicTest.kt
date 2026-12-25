@@ -5,7 +5,10 @@ import com.nuwa.carlauncher.data.FavoriteSlotsCodec
 import com.nuwa.carlauncher.data.HiddenPackagesCodec
 import com.nuwa.carlauncher.data.InstalledApp
 import com.nuwa.carlauncher.data.LauncherThemeMode
+import com.nuwa.carlauncher.data.LauncherBackupData
+import com.nuwa.carlauncher.data.SettingsBackup
 import com.nuwa.carlauncher.data.SmartShortcuts
+import com.nuwa.carlauncher.data.SpeedAlert
 import com.nuwa.carlauncher.data.WeatherFormatter
 import com.nuwa.carlauncher.data.WhatsNew
 import com.nuwa.carlauncher.media.MediaUiState
@@ -71,13 +74,13 @@ class LauncherLogicTest {
 
     @Test
     fun whatsNewShowsOnFreshInstallAndUpgradeOnly() {
-        assertTrue(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 4))
-        assertTrue(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 3, currentVersionCode = 4))
-        assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 4, currentVersionCode = 4))
-        assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 5, currentVersionCode = 4))
+        assertTrue(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 5))
+        assertTrue(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 4, currentVersionCode = 5))
+        assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 5, currentVersionCode = 5))
+        assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 6, currentVersionCode = 5))
         assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 0))
-        assertEquals(4, WhatsNew.CURRENT_RELEASE.versionCode)
-        assertEquals("1.3.0", WhatsNew.CURRENT_RELEASE.versionName)
+        assertEquals(5, WhatsNew.CURRENT_RELEASE.versionCode)
+        assertEquals("1.4.0", WhatsNew.CURRENT_RELEASE.versionName)
         assertTrue(WhatsNew.CURRENT_RELEASE.highlights.isNotEmpty())
     }
 
@@ -175,5 +178,98 @@ class LauncherLogicTest {
         assertEquals("Spotify", normalTexts.badge)
         assertEquals("เพลงโปรด", normalTexts.title)
         assertEquals("ศิลปิน", normalTexts.subtitle)
+    }
+
+    @Test
+    fun smartShortcutsResolvesZlinkRadioAndAvIn() {
+        val apps = listOf(
+            InstalledApp("com.google.android.apps.maps", "Maps"),
+            InstalledApp("com.zjinnova.zlink", "ZLINK5"),
+            InstalledApp("com.tw.radio", "วิทยุ"),
+            InstalledApp("com.tw.avin", "Av In")
+        )
+        assertEquals("com.zjinnova.zlink", SmartShortcuts.findZlinkApp(apps)?.packageName)
+        assertEquals("com.tw.radio", SmartShortcuts.findRadioApp(apps)?.packageName)
+        assertEquals("com.tw.avin", SmartShortcuts.findAvInApp(apps)?.packageName)
+        assertNull(SmartShortcuts.findZlinkApp(emptyList()))
+    }
+
+    @Test
+    fun smartShortcutsSuggestsDuplicatesAndFactoryClutterWithoutTouchingCoreApps() {
+        val apps = listOf(
+            InstalledApp("com.android.settings", "การตั้งค่า"),
+            InstalledApp("com.vendor.carsettings", "ตั้งค่า"),
+            InstalledApp("com.vendor.mcu", "อัพเกรด MCU"),
+            InstalledApp("com.vendor.can", "อัพเกรดCAN"),
+            InstalledApp("com.vendor.manual", "อธิบาย"),
+            InstalledApp("com.vendor.scan", "สแกนเอกสาร"),
+            InstalledApp("com.google.android.apps.maps", "Maps"),
+            InstalledApp("com.zjinnova.zlink", "ZLINK5"),
+            InstalledApp("com.tw.eq", "อีควอไลเซอร์"),
+            InstalledApp("com.vendor.echoeq", "Echo EQ"),
+            InstalledApp("free.tube.premium.advanced.tuber", "Pure Tuber")
+        )
+        val suggestions = SmartShortcuts.suggestAppsToHide(apps)
+        val pkgs = suggestions.map { it.app.packageName }.toSet()
+
+        assertTrue("com.vendor.carsettings" in pkgs)
+        assertTrue("com.vendor.mcu" in pkgs)
+        assertTrue("com.vendor.can" in pkgs)
+        assertTrue("com.vendor.manual" in pkgs)
+        assertTrue("com.vendor.scan" in pkgs)
+
+        // Core apps & primary Android settings must NEVER be flagged
+        assertFalse("com.android.settings" in pkgs)
+        assertFalse("com.google.android.apps.maps" in pkgs)
+        assertFalse("com.zjinnova.zlink" in pkgs)
+        assertFalse("com.tw.eq" in pkgs)
+        assertFalse("com.vendor.echoeq" in pkgs)
+        assertFalse("free.tube.premium.advanced.tuber" in pkgs)
+
+        // Already hidden apps are excluded
+        val remaining = SmartShortcuts.suggestAppsToHide(apps, alreadyHidden = setOf("com.vendor.mcu"))
+        assertFalse(remaining.any { it.app.packageName == "com.vendor.mcu" })
+    }
+
+    @Test
+    fun settingsBackupRoundTripsClampsAndRejectsCorruptJson() {
+        val input = LauncherBackupData(
+            appVersionName = "1.4.0",
+            favoriteSlots = listOf("com.google.android.apps.maps", null, "com.zjinnova.zlink", null, null, null, null, null),
+            hiddenPackages = setOf("com.vendor.mcu", "com.vendor.manual"),
+            themeMode = LauncherThemeMode.NIGHT,
+            autoPlayMusic = true,
+            navPackage = "com.google.android.apps.maps",
+            nightDimmerPercent = 95, // should clamp to 60
+            speedAlertLimitKmh = 120,
+            autoCheckUpdates = true,
+            autoDownloadWifi = false
+        )
+        val encoded = SettingsBackup.encode(input)
+        val decoded = SettingsBackup.decode(encoded)
+        assertTrue(decoded != null)
+        assertEquals(input.favoriteSlots, decoded!!.favoriteSlots)
+        assertEquals(input.hiddenPackages, decoded.hiddenPackages)
+        assertEquals(LauncherThemeMode.NIGHT, decoded.themeMode)
+        assertTrue(decoded.autoPlayMusic)
+        assertEquals("com.google.android.apps.maps", decoded.navPackage)
+        assertEquals(60, decoded.nightDimmerPercent)
+        assertEquals(120, decoded.speedAlertLimitKmh)
+        assertTrue(decoded.autoCheckUpdates)
+        assertFalse(decoded.autoDownloadWifi)
+
+        assertNull(SettingsBackup.decode(""))
+        assertNull(SettingsBackup.decode("{not-json"))
+        assertNull(SettingsBackup.decode("{\"format\":\"other-app\"}"))
+    }
+
+    @Test
+    fun speedAlertChecksThresholdSafely() {
+        assertFalse(SpeedAlert.isOverSpeedLimit(speedKmh = 140, limitKmh = 0))
+        assertFalse(SpeedAlert.isOverSpeedLimit(speedKmh = null, limitKmh = 90))
+        assertFalse(SpeedAlert.isOverSpeedLimit(speedKmh = 90, limitKmh = 90))
+        assertTrue(SpeedAlert.isOverSpeedLimit(speedKmh = 91, limitKmh = 90))
+        assertEquals(72, DashboardFormatters.speedMpsToKmh(20f))
+        assertNull(DashboardFormatters.speedMpsToKmh(-1f))
     }
 }

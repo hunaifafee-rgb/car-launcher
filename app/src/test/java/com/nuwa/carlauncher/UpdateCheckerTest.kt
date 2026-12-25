@@ -209,4 +209,17 @@ class UpdateCheckerTest {
         assertEquals("Safe", UpdateChecker.flavorLabel("safe"))
         assertEquals("Full", UpdateChecker.flavorLabel("full"))
     }
+
+    @Test
+    fun autoUpdateThrottleRespectsIntervalAndClockSkew() {
+        val sixHours = UpdateChecker.DEFAULT_AUTO_CHECK_INTERVAL_MS
+        val t0 = 1_700_000_000_000L
+
+        assertFalse(UpdateChecker.shouldAutoCheck(enabled = false, lastCheckMs = 0L, nowMs = t0))
+        assertTrue(UpdateChecker.shouldAutoCheck(enabled = true, lastCheckMs = 0L, nowMs = t0))
+        assertFalse(UpdateChecker.shouldAutoCheck(enabled = true, lastCheckMs = t0, nowMs = t0 + sixHours - 1_000L))
+        assertTrue(UpdateChecker.shouldAutoCheck(enabled = true, lastCheckMs = t0, nowMs = t0 + sixHours))
+        // Clock skew backward allows check safely
+        assertTrue(UpdateChecker.shouldAutoCheck(enabled = true, lastCheckMs = t0, nowMs = t0 - 60_000L))
+    }
 }

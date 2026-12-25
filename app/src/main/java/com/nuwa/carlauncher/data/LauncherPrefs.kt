@@ -5,7 +5,7 @@ import android.content.SharedPreferences
 
 enum class LauncherThemeMode(val key: String, val labelThai: String) {
     AUTO("auto", "ธีม: อัตโนมัติ"),
-    DAY("day", "ธีม: กลางวัน"),
+    DAY("day", "ธีม: Sunset"),
     NIGHT("night", "ธีม: กลางคืน");
 
     fun next(): LauncherThemeMode = when (this) {
@@ -25,6 +25,15 @@ enum class LauncherThemeMode(val key: String, val labelThai: String) {
             entries.firstOrNull { it.key == key } ?: AUTO
 
         fun isNightHour(hourOfDay: Int): Boolean = hourOfDay >= 18 || hourOfDay < 6
+    }
+}
+
+object SpeedAlert {
+    val PRESET_LIMITS_KMH = listOf(0, 80, 90, 100, 120)
+
+    fun isOverSpeedLimit(speedKmh: Int?, limitKmh: Int): Boolean {
+        if (limitKmh <= 0 || speedKmh == null) return false
+        return speedKmh > limitKmh
     }
 }
 
@@ -118,53 +127,134 @@ class LauncherPrefs(context: Context) {
     }
 
     fun getNavigationPackage(): String? =
-        prefs.getString(KEY_NAV_PKG, null)?.takeIf { it.isNotBlank() }
+        prefs.getString(KEY_NAV_PACKAGE, null)?.takeIf { it.isNotBlank() }
 
     fun setNavigationPackage(packageName: String?) {
-        prefs.edit().putString(KEY_NAV_PKG, packageName).apply()
-    }
-
-    fun getLastSeenVersionCode(): Int = prefs.getInt(KEY_LAST_SEEN_VERSION, 0)
-
-    fun setLastSeenVersionCode(versionCode: Int) {
-        prefs.edit().putInt(KEY_LAST_SEEN_VERSION, versionCode).apply()
+        prefs.edit().putString(KEY_NAV_PACKAGE, packageName).apply()
     }
 
     fun getHiddenPackages(): Set<String> =
-        HiddenPackagesCodec.decode(prefs.getString(KEY_HIDDEN_PKGS, null))
+        HiddenPackagesCodec.decode(prefs.getString(KEY_HIDDEN_PACKAGES, null))
 
     fun setHiddenPackages(packages: Set<String>) {
-        prefs.edit().putString(KEY_HIDDEN_PKGS, HiddenPackagesCodec.encode(packages)).apply()
+        prefs.edit().putString(KEY_HIDDEN_PACKAGES, HiddenPackagesCodec.encode(packages)).apply()
+    }
+
+    fun toggleHiddenPackage(packageName: String): Set<String> {
+        val clean = packageName.trim()
+        if (clean.isEmpty()) return getHiddenPackages()
+        val current = getHiddenPackages().toMutableSet()
+        if (!current.add(clean)) {
+            current.remove(clean)
+        }
+        setHiddenPackages(current)
+        return current
+    }
+
+    fun addHiddenPackages(packages: Collection<String>): Set<String> {
+        val current = getHiddenPackages().toMutableSet()
+        packages.map { it.trim() }.filter { it.isNotEmpty() }.forEach { current.add(it) }
+        setHiddenPackages(current)
+        return current
+    }
+
+    fun getLastSeenVersionCode(): Int = prefs.getInt(KEY_LAST_SEEN_VERSION_CODE, 0)
+
+    fun setLastSeenVersionCode(versionCode: Int) {
+        prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, versionCode).apply()
+    }
+
+    fun getNightDimmerPercent(): Int = prefs.getInt(KEY_NIGHT_DIMMER_PERCENT, 0).coerceIn(0, MAX_DIMMER_PERCENT)
+
+    fun setNightDimmerPercent(percent: Int) {
+        prefs.edit().putInt(KEY_NIGHT_DIMMER_PERCENT, percent.coerceIn(0, MAX_DIMMER_PERCENT)).apply()
+    }
+
+    fun getSpeedAlertLimitKmh(): Int = prefs.getInt(KEY_SPEED_ALERT_LIMIT_KMH, 0).coerceIn(0, MAX_SPEED_LIMIT_KMH)
+
+    fun setSpeedAlertLimitKmh(limitKmh: Int) {
+        prefs.edit().putInt(KEY_SPEED_ALERT_LIMIT_KMH, limitKmh.coerceIn(0, MAX_SPEED_LIMIT_KMH)).apply()
+    }
+
+    fun isAutoCheckUpdates(): Boolean = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
+    }
+
+    fun isAutoDownloadWifi(): Boolean = prefs.getBoolean(KEY_AUTO_DOWNLOAD_WIFI, true)
+
+    fun setAutoDownloadWifi(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_DOWNLOAD_WIFI, enabled).apply()
+    }
+
+    fun getLastUpdateCheckMs(): Long = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+
+    fun setLastUpdateCheckMs(timestampMs: Long) {
+        prefs.edit().putLong(KEY_LAST_UPDATE_CHECK_MS, timestampMs).apply()
+    }
+
+    fun getDismissedUpdateVersionCode(): Int = prefs.getInt(KEY_DISMISSED_UPDATE_VERSION_CODE, 0)
+
+    fun setDismissedUpdateVersionCode(versionCode: Int) {
+        prefs.edit().putInt(KEY_DISMISSED_UPDATE_VERSION_CODE, versionCode).apply()
+    }
+
+    fun getReadyApkVersionCode(): Int = prefs.getInt(KEY_READY_APK_VERSION_CODE, 0)
+
+    fun getReadyApkFileName(): String? =
+        prefs.getString(KEY_READY_APK_FILE_NAME, null)?.takeIf { it.isNotBlank() }
+
+    fun setReadyApk(versionCode: Int, fileName: String?) {
+        prefs.edit()
+            .putInt(KEY_READY_APK_VERSION_CODE, versionCode)
+            .putString(KEY_READY_APK_FILE_NAME, fileName)
+            .apply()
     }
 
     fun getCachedWeather(): CachedWeather? {
+        if (!prefs.contains(KEY_WEATHER_TS)) return null
         val ts = prefs.getLong(KEY_WEATHER_TS, 0L)
         if (ts <= 0L) return null
-        val temp = prefs.getInt(KEY_WEATHER_TEMP, Int.MIN_VALUE)
-        val code = prefs.getInt(KEY_WEATHER_CODE, -1)
-        if (temp == Int.MIN_VALUE || code < 0) return null
-        return CachedWeather(tempCelsius = temp, weatherCode = code, timestampMs = ts)
+        return CachedWeather(
+            tempCelsius = prefs.getInt(KEY_WEATHER_TEMP, 0),
+            weatherCode = prefs.getInt(KEY_WEATHER_CODE, -1),
+            timestampMs = ts
+        )
     }
 
-    fun saveCachedWeather(tempCelsius: Int, weatherCode: Int, timestampMs: Long) {
+    fun saveCachedWeather(tempCelsius: Int, weatherCode: Int, timestampMs: Long) = setCachedWeather(CachedWeather(tempCelsius, weatherCode, timestampMs))
+
+    fun setCachedWeather(weather: CachedWeather) {
         prefs.edit()
-            .putInt(KEY_WEATHER_TEMP, tempCelsius)
-            .putInt(KEY_WEATHER_CODE, weatherCode)
-            .putLong(KEY_WEATHER_TS, timestampMs)
+            .putInt(KEY_WEATHER_TEMP, weather.tempCelsius)
+            .putInt(KEY_WEATHER_CODE, weather.weatherCode)
+            .putLong(KEY_WEATHER_TS, weather.timestampMs)
             .apply()
     }
 
     companion object {
-        private const val PREFS_NAME = "nuwa_car_launcher_prefs"
-        private const val KEY_FAV_INIT = "favorites_initialized"
-        private const val KEY_FAV_SLOTS = "favorite_slots"
+        private const val PREFS_NAME = "car_launcher_prefs"
+        const val MAX_DIMMER_PERCENT = 60
+        const val MAX_SPEED_LIMIT_KMH = 240
+
+        private const val KEY_FAV_INIT = "fav_init_v1"
+        private const val KEY_FAV_SLOTS = "fav_slots"
         private const val KEY_AUTO_PLAY = "auto_play_music"
         private const val KEY_THEME = "theme_mode"
-        private const val KEY_NAV_PKG = "nav_app_package"
-        private const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
-        private const val KEY_HIDDEN_PKGS = "hidden_packages"
+        private const val KEY_NAV_PACKAGE = "nav_package"
+        private const val KEY_HIDDEN_PACKAGES = "hidden_packages"
+        private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+        private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
+        private const val KEY_SPEED_ALERT_LIMIT_KMH = "speed_alert_limit_kmh"
+        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        private const val KEY_AUTO_DOWNLOAD_WIFI = "auto_download_wifi"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+        private const val KEY_DISMISSED_UPDATE_VERSION_CODE = "dismissed_update_version_code"
+        private const val KEY_READY_APK_VERSION_CODE = "ready_apk_version_code"
+        private const val KEY_READY_APK_FILE_NAME = "ready_apk_file_name"
         private const val KEY_WEATHER_TEMP = "weather_temp"
         private const val KEY_WEATHER_CODE = "weather_code"
-        private const val KEY_WEATHER_TS = "weather_timestamp"
+        private const val KEY_WEATHER_TS = "weather_ts"
     }
 }

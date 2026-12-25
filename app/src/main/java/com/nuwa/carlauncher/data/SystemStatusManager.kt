@@ -65,6 +65,13 @@ object DashboardFormatters {
         return "$dayName $dayOfMonth $monthName"
     }
 
+    fun speedMpsToKmh(speedMetersPerSec: Float?): Int? {
+        if (speedMetersPerSec == null || speedMetersPerSec.isNaN() || speedMetersPerSec < 0f) {
+            return null
+        }
+        return (speedMetersPerSec * 3.6f).roundToInt().coerceAtLeast(0)
+    }
+
     fun formatSpeedKmh(speedMetersPerSec: Float?): String {
         if (speedMetersPerSec == null || speedMetersPerSec.isNaN() || speedMetersPerSec < 0f) {
             return "— กม./ชม."
@@ -141,6 +148,17 @@ class SystemStatusManager(
             }
         } catch (_: Exception) {
             NetworkState.OFFLINE
+        }
+    }
+
+    fun isUnmeteredNetwork(): Boolean {
+        return try {
+            val active = connectivityManager.activeNetwork ?: return false
+            val caps = connectivityManager.getNetworkCapabilities(active) ?: return false
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        } catch (_: Exception) {
+            false
         }
     }
 

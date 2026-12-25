@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuwa.carlauncher.data.AppRepository
+import com.nuwa.carlauncher.data.HideSuggestion
 import com.nuwa.carlauncher.data.InstalledApp
 import com.nuwa.carlauncher.data.SmartShortcuts
 import com.nuwa.carlauncher.data.WhatsNew
@@ -722,6 +727,214 @@ fun DrawerAppActionDialog(
                 secondary = true,
                 onClick = onDismiss
             )
+        }
+    }
+}
+
+
+/**
+ * Suggested duplicate Settings & factory head-unit clutter cleanup dialog.
+ * Only hides selected apps from the launcher (reversible anytime via ที่ซ่อน (N));
+ * never uninstalls or disables real Android apps.
+ */
+@Composable
+fun DuplicateCleanupDialog(
+    suggestions: List<HideSuggestion>,
+    onHideSelected: (Set<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selected by remember(suggestions) {
+        mutableStateOf(suggestions.map { it.app.packageName }.toSet())
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xB8080A14))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .heightIn(max = 500.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xFF15192B))
+                .border(0.75.dp, rememberLiquidGlassBorder(0.20f, 0.04f), RoundedCornerShape(24.dp))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .padding(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "จัดระเบียบแอปซ้ำและแอปโรงงาน",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "ซ่อนจากหน้าแอปทั้งหมดเพื่อความสะอาดตา (ไม่ได้ลบแอปจริง กู้คืนได้ทุกเมื่อ)",
+                        color = DashboardColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x26FFFFFF))
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = CarIcons.Close,
+                        contentDescription = "ปิด",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            if (suggestions.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF1D2238))
+                        .padding(20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "ไม่พบแอปซ้ำหรือแอปโรงงานที่แนะนำให้ซ่อนแล้ว ✨",
+                        color = DashboardColors.TextSecondary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    suggestions.forEach { item ->
+                        val pkg = item.app.packageName
+                        val checked = pkg in selected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (checked) Color(0xFF232A45) else Color(0xFF1B2036))
+                                .clickable {
+                                    selected = if (checked) selected - pkg else selected + pkg
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selected = if (isChecked) selected + pkg else selected - pkg
+                                },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = DashboardColors.SunsetStart,
+                                    uncheckedColor = Color(0x88FFFFFF),
+                                    checkmarkColor = Color.White
+                                )
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.app.label,
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${item.reasonThai} • ${item.app.packageName}",
+                                    color = DashboardColors.TextMuted,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(40.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x26FFFFFF))
+                        .clickable(onClick = onDismiss)
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (suggestions.isEmpty()) "ปิด" else "ยกเลิก",
+                        color = Color.White,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                if (suggestions.isNotEmpty()) {
+                    Spacer(Modifier.width(10.dp))
+                    val enabled = selected.isNotEmpty()
+                    Box(
+                        modifier = Modifier
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (enabled) {
+                                    Brush.horizontalGradient(
+                                        listOf(DashboardColors.SunsetStart, DashboardColors.SunsetEnd)
+                                    )
+                                } else {
+                                    Brush.horizontalGradient(listOf(Color(0x33FFFFFF), Color(0x33FFFFFF)))
+                                }
+                            )
+                            .clickable(enabled = enabled) {
+                                onHideSelected(selected)
+                            }
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "ซ่อนที่เลือก (${selected.size})",
+                            color = if (enabled) Color.White else Color(0x66FFFFFF),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }

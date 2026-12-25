@@ -76,7 +76,11 @@ private sealed class UpdateUiState {
  * while this dialog is open and only after the user taps "ตรวจอัปเดต".
  */
 @Composable
-fun UpdateDialog(onDismiss: () -> Unit) {
+fun UpdateDialog(
+    onDismiss: () -> Unit,
+    preloadedRelease: RemoteRelease? = null,
+    preloadedFile: File? = null
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val client = remember { UpdateClient(context.applicationContext) }
@@ -184,6 +188,21 @@ fun UpdateDialog(onDismiss: () -> Unit) {
             state = UpdateUiState.Error("เปิดหน้าติดตั้งของระบบไม่สำเร็จ กรุณาลองใหม่", s.release)
         } else {
             state = s.copy(needsPermission = false)
+        }
+    }
+
+    LaunchedEffect(preloadedRelease, preloadedFile) {
+        if (preloadedRelease != null) {
+            if (preloadedFile != null && preloadedFile.isFile) {
+                verifiedName = preloadedFile.name
+                state = UpdateUiState.ReadyToInstall(
+                    release = preloadedRelease,
+                    file = preloadedFile,
+                    needsPermission = !ApkInstaller.canInstallPackages(context)
+                )
+            } else {
+                state = UpdateUiState.Available(preloadedRelease)
+            }
         }
     }
 

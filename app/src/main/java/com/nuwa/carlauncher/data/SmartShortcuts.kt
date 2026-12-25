@@ -17,6 +17,11 @@ data class MusicDisplayTexts(
     val subtitle: String
 )
 
+data class HideSuggestion(
+    val app: InstalledApp,
+    val reasonThai: String
+)
+
 object SmartShortcuts {
     const val EQUALIZER314_URL = "https://github.com/bearinmindcat/Equalizer314"
 
@@ -204,5 +209,164 @@ object SmartShortcuts {
             title = title,
             subtitle = subtitle
         )
+    }
+
+    private val ZLINK_KEYWORDS: List<String> = listOf(
+        "zlink5", "zlink", "carlink", "tlink", "autokit", "carplay"
+    )
+
+    private val RADIO_KEYWORDS: List<String> = listOf(
+        "วิทยุ", "fmradio", "fm radio", "car radio", "carradio", ".radio", "radio"
+    )
+
+    private val AV_IN_KEYWORDS: List<String> = listOf(
+        "av in", "avin", "av-in", "aux in", "auxin", "cvbs", "กล้องมองหลัง"
+    )
+
+    private val PROTECTED_KEYWORDS: List<String> = listOf(
+        "youtube", "pure tuber", "puretuber", "newpipe", "pipepipe", "libretube", "revanced",
+        "อีควอไลเซอร์", "equalizer", "echo eq", "zlink", "carlink", "วิทยุ", "radio",
+        "av in", "avin", "maps", "แผนที่", "carinfo", "swc", "พวงมาลัย",
+        "บลูทูธ", "bluetooth", "ดนตรี", "music", "ตัวจัดการไฟล์", "file manager",
+        "play store", "vending", "chrome", "spotify", "joox", "line", "grab"
+    )
+
+    private val PROTECTED_PACKAGES: Set<String> = setOf(
+        "com.nuwa.carlauncher",
+        "com.android.settings",
+        "com.android.vending",
+        "com.android.chrome",
+        "com.google.android.apps.maps",
+        "com.google.android.youtube"
+    )
+
+    fun findZlinkApp(apps: List<InstalledApp>): InstalledApp? {
+        if (apps.isEmpty()) return null
+        return apps.firstOrNull { app ->
+            val pkg = app.packageName.lowercase()
+            val label = app.label.lowercase()
+            label.contains("zlink5") || pkg.contains("zlink5")
+        } ?: apps.firstOrNull { app ->
+            val pkg = app.packageName.lowercase()
+            val label = app.label.lowercase()
+            ZLINK_KEYWORDS.any { kw -> pkg.contains(kw) || label.contains(kw) }
+        }
+    }
+
+    fun findRadioApp(apps: List<InstalledApp>): InstalledApp? {
+        if (apps.isEmpty()) return null
+        val candidates = apps.filter { app ->
+            val pkg = app.packageName.lowercase()
+            val label = app.label.lowercase()
+            RADIO_KEYWORDS.any { kw -> pkg.contains(kw) || label.contains(kw) }
+        }
+        if (candidates.isEmpty()) return null
+        return candidates.sortedWith(
+            compareBy<InstalledApp>(
+                { !it.label.contains("วิทยุ") },
+                { !it.packageName.lowercase().contains("fm") && !it.label.lowercase().contains("fm") },
+                { it.label.length }
+            )
+        ).firstOrNull()
+    }
+
+    fun findAvInApp(apps: List<InstalledApp>): InstalledApp? {
+        if (apps.isEmpty()) return null
+        return apps.firstOrNull { app ->
+            val pkg = app.packageName.lowercase()
+            val label = app.label.lowercase().trim()
+            label == "av in" || label == "avin" || pkg.contains("avin") || pkg.contains("av_in")
+        } ?: apps.firstOrNull { app ->
+            val pkg = app.packageName.lowercase()
+            val label = app.label.lowercase()
+            AV_IN_KEYWORDS.any { kw -> pkg.contains(kw) || label.contains(kw) }
+        }
+    }
+
+    fun suggestAppsToHide(
+        apps: List<InstalledApp>,
+        alreadyHidden: Set<String> = emptySet()
+    ): List<HideSuggestion> {
+        if (apps.isEmpty()) return emptyList()
+        val suggestions = ArrayList<HideSuggestion>()
+        val added = HashSet<String>()
+
+        val settingsApps = apps.filter { app ->
+            val label = app.label.lowercase().trim()
+            val pkg = app.packageName.lowercase()
+            label == "การตั้งค่า" ||
+                label == "ตั้งค่า" ||
+                label == "ตั้งค่ารถ" ||
+                label == "settings" ||
+                label == "car settings" ||
+                pkg == "com.android.settings" ||
+                pkg.endsWith(".carsettings")
+        }
+        if (settingsApps.size >= 2) {
+            val primary = settingsApps.firstOrNull { it.packageName == "com.android.settings" }
+                ?: settingsApps.firstOrNull { it.label.trim() == "การตั้งค่า" }
+                ?: settingsApps.first()
+            for (app in settingsApps) {
+                if (app.packageName != primary.packageName &&
+                    app.packageName !in alreadyHidden &&
+                    app.packageName != "com.android.settings" &&
+                    added.add(app.packageName)
+                ) {
+                    suggestions.add(HideSuggestion(app, "แอปตั้งค่าซ้ำ"))
+                }
+            }
+        }
+
+        for (app in apps) {
+            if (app.packageName in alreadyHidden || app.packageName in added) continue
+            if (isProtectedApp(app)) continue
+            val reason = matchFactoryClutterReason(app) ?: continue
+            if (added.add(app.packageName)) {
+                suggestions.add(HideSuggestion(app, reason))
+            }
+        }
+
+        return suggestions.sortedBy { it.app.label.lowercase() }
+    }
+
+    private fun isProtectedApp(app: InstalledApp): Boolean {
+        val pkg = app.packageName.lowercase()
+        val label = app.label.lowercase()
+        if (pkg in PROTECTED_PACKAGES) return true
+        return PROTECTED_KEYWORDS.any { kw -> pkg.contains(kw) || label.contains(kw) }
+    }
+
+    private fun matchFactoryClutterReason(app: InstalledApp): String? {
+        val pkg = app.packageName.lowercase()
+        val label = app.label.lowercase().trim()
+        return when {
+            label.contains("อัพเกรด") ||
+                label.contains("อัปเกรด") ||
+                (label.contains("mcu") && (label.contains("up") || label.contains("เกรด"))) ||
+                (label.contains("can") && (label.contains("up") || label.contains("เกรด"))) ||
+                label.contains("upgrade") ||
+                pkg.contains("mcuupgrade") ||
+                pkg.contains("canupgrade") ||
+                pkg.contains("otaupdate") ||
+                pkg.contains("systemupdate") -> "ตัวอัปเกรดโรงงาน"
+
+            label == "อธิบาย" ||
+                label.contains("คู่มือ") ||
+                label == "manual" ||
+                label.contains("user manual") ||
+                label.contains("instruction") ||
+                pkg.contains("usermanual") ||
+                pkg.contains("carmanual") -> "คู่มือโรงงาน"
+
+            label.contains("สแกนเอกสาร") ||
+                label.contains("doc scan") ||
+                pkg.contains("docscan") -> "เครื่องมือไม่ค่อยใช้ในรถ"
+
+            label.contains("screensaver") ||
+                label.contains("พักหน้าจอ") ||
+                pkg.contains("screensaver") -> "เครื่องมือโรงงาน"
+
+            else -> null
+        }
     }
 }
