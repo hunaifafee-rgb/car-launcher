@@ -79,8 +79,8 @@ class LauncherLogicTest {
         assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 5, currentVersionCode = 5))
         assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 6, currentVersionCode = 5))
         assertFalse(WhatsNew.shouldShowWhatsNew(lastSeenVersionCode = 0, currentVersionCode = 0))
-        assertEquals(6, WhatsNew.CURRENT_RELEASE.versionCode)
-        assertEquals("1.4.1", WhatsNew.CURRENT_RELEASE.versionName)
+        assertEquals(7, WhatsNew.CURRENT_RELEASE.versionCode)
+        assertEquals("1.5.0", WhatsNew.CURRENT_RELEASE.versionName)
         assertTrue(WhatsNew.CURRENT_RELEASE.highlights.isNotEmpty())
     }
 

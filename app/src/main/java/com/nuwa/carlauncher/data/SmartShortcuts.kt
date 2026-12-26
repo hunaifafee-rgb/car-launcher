@@ -43,8 +43,16 @@ object SmartShortcuts {
         )
     )
 
+    /** Verified on Google Play: https://play.google.com/store/apps/details?id=by.green.tuber */
+    const val GREENTUBER_PLAY_PACKAGE = "by.green.tuber"
+
+    fun greenTuberPlayStoreMarketUri(): String = "market://details?id=$GREENTUBER_PLAY_PACKAGE"
+    fun greenTuberPlayStoreWebUri(): String = "https://play.google.com/store/apps/details?id=$GREENTUBER_PLAY_PACKAGE"
+
     private val youtubePriorityTiers: List<Pair<List<String>, List<String>>> = listOf(
-        // True open-source / ad-free clients first
+        // GreenTuber (Google Play) is the primary ad-free YouTube app
+        listOf(GREENTUBER_PLAY_PACKAGE) to listOf("greentuber", "green tuber"),
+        // True open-source / ad-free clients next
         listOf("org.schabi.newpipe", "org.schabi.newpipe.nightly") to listOf("newpipe"),
         listOf("InfinityLoop1309.NewPipeEnhanced", "InfinityLoop1308.NewPipeEnhanced") to listOf("pipepipe"),
         listOf("com.github.libretube") to listOf("libretube"),
@@ -90,12 +98,14 @@ object SmartShortcuts {
         val label = app.label.lowercase().trim()
         val pkg = app.packageName.lowercase()
         // PipePipe's package contains "NewPipeEnhanced"; check its identity first.
-        if (pkg == "infinityloop1309.newpipeenhanced" || pkg == "infinityloop1308.newpipeenhanced" || label.contains("pipepipe") || pkg.contains("pipepipe")) return 1
+        if (pkg == GREENTUBER_PLAY_PACKAGE || label.contains("greentuber") || label.contains("green tuber") || pkg.contains("green.tuber")) return 0
+        // PipePipe's package contains "NewPipeEnhanced"; check its identity first.
+        if (pkg == "infinityloop1309.newpipeenhanced" || pkg == "infinityloop1308.newpipeenhanced" || label.contains("pipepipe") || pkg.contains("pipepipe")) return 2
         for ((index, tier) in youtubePriorityTiers.withIndex()) {
             if (tier.first.any { it.equals(pkg, ignoreCase = true) }) {
                 // ReVanced can retain the stock YouTube package name but change its label.
                 if (pkg == "com.google.android.youtube" &&
-                    (label.contains("revanced") || label.contains("vanced") || label.contains("rvx"))) return 3
+                    (label.contains("revanced") || label.contains("vanced") || label.contains("rvx"))) return 4
                 return index
             }
             if (tier.second.any { kw -> label.contains(kw) || pkg.contains(kw.replace(" ", "")) }) return index
@@ -103,7 +113,12 @@ object SmartShortcuts {
         return -1
     }
 
-    fun isOpenSourceAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 0..4
+    fun isGreenTuber(app: InstalledApp): Boolean = youtubeTier(app) == 0
+
+    fun isOpenSourceAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 1..5
+
+    /** Apps the Home YouTube button may open automatically (GreenTuber or open-source clients). */
+    fun isAutoLaunchAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 0..5
 
     /**
      * Home button resolution. Null means show the selector/installer.
@@ -111,7 +126,10 @@ object SmartShortcuts {
      */
     fun resolvePreferredYoutubeApp(apps: List<InstalledApp>, preferredYoutubePackage: String?): InstalledApp? {
         AppCatalog.resolve(apps, preferredYoutubePackage)?.let { return it }
-        return findAllVideoYoutubeApps(apps).firstOrNull { isOpenSourceAdFreeYoutube(it) }
+        val videos = findAllVideoYoutubeApps(apps)
+        // GreenTuber first, then installed open-source ad-free clients.
+        videos.firstOrNull { isGreenTuber(it) }?.let { return it }
+        return videos.firstOrNull { isOpenSourceAdFreeYoutube(it) }
     }
 
     /** Returns all installed YouTube / ad-free YouTube apps ordered by priority. */
@@ -239,7 +257,7 @@ object SmartShortcuts {
     )
 
     private val PROTECTED_KEYWORDS: List<String> = listOf(
-        "youtube", "pure tuber", "puretuber", "newpipe", "pipepipe", "libretube", "revanced",
+        "youtube", "pure tuber", "puretuber", "greentuber", "green tuber", "newpipe", "pipepipe", "libretube", "revanced",
         "อีควอไลเซอร์", "equalizer", "echo eq", "zlink", "carlink", "วิทยุ", "radio",
         "av in", "avin", "maps", "แผนที่", "carinfo", "swc", "พวงมาลัย",
         "บลูทูธ", "bluetooth", "ดนตรี", "music", "ตัวจัดการไฟล์", "file manager",

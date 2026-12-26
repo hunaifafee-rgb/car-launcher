@@ -5,13 +5,13 @@
 - **safe** — ไม่มีบริการอ่านการแจ้งเตือน เหมาะกับเครื่องที่เปิด Google Play Protect Enhanced Fraud Protection
 - **full** — แสดงชื่อเพลง ศิลปิน และปกอัลบั้มผ่าน MediaSession (ต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน)
 
-เวอร์ชันล่าสุด **v1.4.1 (versionCode 6)** แก้การเปิดแอปติดจอรถ เพิ่มปุ่มเด่น **YouTube ไม่มีโฆษณา** และ **ปรับโทนเสียง / EQ** บนหน้าแรก ดาวน์โหลดและติดตั้ง NewPipe, PipePipe และ LibreTube จาก GitHub ได้ในแอป และรวมปุ่มควบคุมรถไว้ในแถบด้านล่างแบบเต็มความกว้าง ยังคงดีไซน์ iOS Liquid Glass และฟีเจอร์ทั้งหมดจาก v1.4.1 (รายละเอียดครบถ้วนอ่านที่ [README-TH.md](README-TH.md))
+เวอร์ชันล่าสุด **v1.5.0 (versionCode 7)** ปรับหน้าจอเป็น iOS Liquid Glass พื้นหลังออโรร่าและกรอบกระจกใส โดยไม่เบลอขณะใช้งาน และให้ปุ่ม **YouTube ไม่มีโฆษณา** เปิด **GreenTuber** จาก Google Play Store เป็นแอปหลัก พร้อมปุ่มเปิดหน้า GreenTuber ใน Play Store และยังติดตั้ง NewPipe, PipePipe และ LibreTube จาก GitHub ได้ (รายละเอียดครบถ้วนอ่านที่ [README-TH.md](README-TH.md))
 
-**English:** A lightweight minimal launcher for Android car head units (2GB RAM friendly, zero background services, zero real-time blur). Two flavors share the same package id and signing key: **safe** (no notification listener) and **full** (MediaSession metadata). **v1.4.1** improves launching of factory head-unit apps, adds prominent YouTube and equalizer buttons, and supports on-demand installation of NewPipe, PipePipe, and LibreTube from GitHub.
+**English:** A lightweight minimal launcher for Android car head units (2GB RAM friendly, zero background services, zero real-time blur). Two flavors share the same package id and signing key: **safe** (no notification listener) and **full** (MediaSession metadata). **v1.5.0** refreshes the home screen and dialogs with an iOS Liquid Glass look over an aurora wallpaper, drawn without runtime blur, and makes GreenTuber from Google Play Store the primary ad-free YouTube app, with a Play Store button and the existing GitHub installers for NewPipe, PipePipe, and LibreTube.
 
 ## Downloads
 
 - [GitHub Releases (Latest)](https://github.com/hunaifafee-rgb/car-launcher/releases/latest)
-- `CarLauncher-safe-v1.4.1.apk` — Play Protect friendly edition (no notification listener)
-- `CarLauncher-full-v1.4.1.apk` — Full edition with MediaSession track metadata
+- `CarLauncher-safe-v1.5.0.apk` — Play Protect friendly edition (no notification listener)
+- `CarLauncher-full-v1.5.0.apk` — Full edition with MediaSession track metadata
 - `version.json` — In-app updater manifest with SHA-256 checksums

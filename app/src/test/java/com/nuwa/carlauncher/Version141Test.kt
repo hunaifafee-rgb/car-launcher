@@ -132,10 +132,10 @@ class Version141Test {
     }
 
     @Test fun whatsNewVersion141() {
-        assertEquals(6, WhatsNew.CURRENT_RELEASE.versionCode)
-        assertEquals("1.4.1", WhatsNew.CURRENT_RELEASE.versionName)
-        assertTrue(WhatsNew.shouldShowWhatsNew(5, WhatsNew.CURRENT_RELEASE.versionCode))
-        assertFalse(WhatsNew.shouldShowWhatsNew(6, WhatsNew.CURRENT_RELEASE.versionCode))
+        assertEquals(7, WhatsNew.CURRENT_RELEASE.versionCode)
+        assertEquals("1.5.0", WhatsNew.CURRENT_RELEASE.versionName)
+        assertTrue(WhatsNew.shouldShowWhatsNew(6, WhatsNew.CURRENT_RELEASE.versionCode))
+        assertFalse(WhatsNew.shouldShowWhatsNew(7, WhatsNew.CURRENT_RELEASE.versionCode))
         assertTrue(WhatsNew.CURRENT_RELEASE.highlights.any { it.contains("NewPipe") })
     }
 }

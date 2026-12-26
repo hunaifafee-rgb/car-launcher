@@ -386,17 +386,8 @@ private fun FeaturedMediaButton(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isCompact) 60.dp else 64.dp)
-                .background(
-                    Brush.linearGradient(
-                        listOf(base.copy(alpha = 0.96f), base.copy(alpha = 0.72f), Color(0xCC211D32))
-                    )
-                )
-                .border(
-                    1.dp,
-                    Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))),
-                    shape
-                )
+                .height(if (isCompact) 62.dp else 68.dp)
+                .liquidGlass(shape = shape, topAlpha = 0.44f, bottomAlpha = 0.30f)
                 .padding(horizontal = if (isCompact) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 9.dp else 12.dp)
@@ -478,9 +469,7 @@ fun QuickCarDockStrip(
             modifier = Modifier
                 .weight(1.8f)
                 .height(dockHeight)
-                .clip(CircleShape)
-                .background(pillFill)
-                .border(0.75.dp, glassBorder, CircleShape)
+                .liquidGlass(shape = CircleShape, topAlpha = 0.46f, bottomAlpha = 0.32f)
                 .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -610,8 +599,7 @@ private fun CarDockButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .background(backgroundBrush)
-                .border(0.75.dp, borderBrush, shape)
+                .liquidGlass(shape = shape, topAlpha = 0.46f, bottomAlpha = 0.32f)
                 .padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)

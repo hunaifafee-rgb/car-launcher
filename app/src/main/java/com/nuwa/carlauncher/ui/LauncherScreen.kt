@@ -284,10 +284,10 @@ fun LauncherScreen(
                     .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(m.colGap)
             ) {
-                // === LEFT COLUMN (44%): Clock+Weather, Speedometer Arc, Music Card, Sunset-Amber Nav CTA ===
+                // === LEFT COLUMN (42%): Clock+Weather, Speedometer Arc, Music Card, Sunset-Amber Nav CTA ===
                 Column(
                     modifier = Modifier
-                        .weight(0.44f)
+                        .weight(0.42f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
                 ) {
@@ -302,7 +302,7 @@ fun LauncherScreen(
                                 text = state.clockText,
                                 color = Color.White,
                                 fontSize = m.clockSp,
-                                fontWeight = FontWeight.Light,
+                                fontWeight = FontWeight.Bold,
                                 letterSpacing = (-1.2).sp,
                                 maxLines = 1
                             )
@@ -422,10 +422,10 @@ fun LauncherScreen(
                     }
                 }
 
-                // === RIGHT COLUMN (56%): Header, Tight Balanced Favorites 4x2, On-Screen Volume + Car Dock ===
+                // === RIGHT COLUMN (58%): Header, Tight Balanced Favorites 4x2, On-Screen Volume + Car Dock ===
                 Column(
                     modifier = Modifier
-                        .weight(0.56f)
+                        .weight(0.58f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
                 ) {
@@ -1008,7 +1008,11 @@ private fun FavoriteSlotTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(tileFill)
+                .liquidGlass(
+                    shape = tileShape,
+                    topAlpha = if (app != null) 0.40f else 0.22f,
+                    bottomAlpha = if (app != null) 0.28f else 0.14f
+                )
                 .padding(horizontal = 6.dp, vertical = if (m.isCompact) 10.dp else 13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp)

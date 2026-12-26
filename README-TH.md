@@ -1,9 +1,17 @@
-# Car Launcher v1.4.1 (Nuwa Automotive Minimal Launcher)
+# Car Launcher v1.5.0 (Nuwa Automotive Minimal Launcher)
 
 Custom Android Launcher แบบ Minimal Automotive Dashboard พัฒนาด้วย **Kotlin + Jetpack Compose** สำหรับจอ Android ในรถยนต์ (ออกแบบและปรับจูนเฉพาะสำหรับสเปก RAM 2GB / ชิปตระกูล 8256 / MT8163, Android 9+, จอ 1280×800 และ 1024×600)
 
-เวอร์ชัน **1.4.1 (versionCode 6)** แยกเป็น 2 ไฟล์ และเพิ่มระบบ **ตรวจอัปเดตในแอป** จาก GitHub Releases (hunaifafee-rgb/car-launcher) และยังใช้ไอคอนแอปภาพ Sunset Glass ใหม่ (เข็มทิศ/มาตรวัดสีขาวบนพื้นไล่สีส้ม-ม่วง) ครบทุกความละเอียด รวมถึงไอคอนแบบ Adaptive บน Android 8 ขึ้นไป
+เวอร์ชัน **1.5.0 (versionCode 7)** แยกเป็น 2 ไฟล์ และเพิ่มระบบ **ตรวจอัปเดตในแอป** จาก GitHub Releases (hunaifafee-rgb/car-launcher) และยังใช้ไอคอนแอปภาพ Sunset Glass ใหม่ (เข็มทิศ/มาตรวัดสีขาวบนพื้นไล่สีส้ม-ม่วง) ครบทุกความละเอียด รวมถึงไอคอนแบบ Adaptive บน Android 8 ขึ้นไป
 
+
+## มีอะไรใหม่ใน v1.5.0 (versionCode 7)
+
+- **หน้าจอ iOS Liquid Glass**: พื้นหลังออโรร่าสีน้ำเงินเข้ม มีคลื่นแสงชมพู ส้ม ฟ้า และม่วง กรอบการ์ด ปุ่ม และหน้าต่างเป็นกระจกใสมีแสงสะท้อนที่ขอบ วาดแบบแคชครั้งเดียว ไม่เบลอขณะใช้งาน เพื่อให้ลื่นบนจอ RAM 2GB
+- **GreenTuber เป็นแอป YouTube หลัก**: ปุ่ม **YouTube ไม่มีโฆษณา** จะเปิด GreenTuber จาก Google Play Store (`by.green.tuber`) ก่อน หากติดตั้งไว้ และเปิดผ่านหน้าจอจริงของแอป ถ้าผู้ใช้ตั้งแอปหลักไว้เอง จะใช้แอปที่เลือกไว้ก่อน
+- **เปิดใน Play Store**: หน้าต่าง YouTube ไม่มีโฆษณา แสดง **GreenTuber (Google Play Store) • แนะนำ** ด้านบนของคอลัมน์ติดตั้ง พร้อมปุ่ม **เปิดใน Play Store** (`market://details?id=by.green.tuber` และเปิดหน้าเว็บ Play Store แทนถ้าไม่มีแอป Play Store) ส่วน NewPipe, PipePipe และ LibreTube จาก GitHub ยังติดตั้งได้เป็นทางเลือก
+- **หน้าต่างกระจกใส**: หน้าต่าง YouTube ไม่มีโฆษณา และ ปรับโทนเสียง / EQ ใช้กรอบกระจกแบบเดียวกับหน้าแรก ส่วนหน้าแอปทั้งหมดยังเป็นพื้นทึบเพื่อให้อ่านง่าย
+- ยังคงการเปิดแอปติดจอรถแบบ v1.4.1, อัปเดตในแอป, สำรองและกู้คืนการตั้งค่า, หรี่แสงกลางคืน และการล้างรายการซ้ำ
 
 ## มีอะไรใหม่ใน v1.4.1 (versionCode 6)
 
@@ -32,8 +40,8 @@ Custom Android Launcher แบบ Minimal Automotive Dashboard พัฒนา�
 
 | ไฟล์ | ใช้เมื่อ | การคุมเพลง |
 | --- | --- | --- |
-| `releases/v1.4.1/CarLauncher-safe-v1.4.1.apk` | **แนะนำสำหรับมือถือ/เครื่องที่เปิด Google Play Protect Enhanced Fraud Protection** | ไม่มีบริการอ่านการแจ้งเตือน ปุ่มย้อนกลับ/เล่น-หยุด/ถัดไปส่งคำสั่งสื่อของระบบจริง และแตะการ์ดเพลงเพื่อเปิดแอปเพลงที่ติดตั้งอยู่ สถานะแสดงจาก `AudioManager.isMusicActive` จริง (`กำลังเล่นเพลง` / `พร้อมคุมเพลง`) ไม่ใส่ชื่อเพลงปลอม |
-| `releases/v1.4.1/CarLauncher-full-v1.4.1.apk` | จอรถหรือเครื่องที่ต้องการชื่อเพลง ศิลปิน และปกอัลบั้มจาก MediaSession | ใช้ `MediaNotificationListenerService` และต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน |
+| `releases/v1.5.0/CarLauncher-safe-v1.5.0.apk` | **แนะนำสำหรับมือถือ/เครื่องที่เปิด Google Play Protect Enhanced Fraud Protection** | ไม่มีบริการอ่านการแจ้งเตือน ปุ่มย้อนกลับ/เล่น-หยุด/ถัดไปส่งคำสั่งสื่อของระบบจริง และแตะการ์ดเพลงเพื่อเปิดแอปเพลงที่ติดตั้งอยู่ สถานะแสดงจาก `AudioManager.isMusicActive` จริง (`กำลังเล่นเพลง` / `พร้อมคุมเพลง`) ไม่ใส่ชื่อเพลงปลอม |
+| `releases/v1.5.0/CarLauncher-full-v1.5.0.apk` | จอรถหรือเครื่องที่ต้องการชื่อเพลง ศิลปิน และปกอัลบั้มจาก MediaSession | ใช้ `MediaNotificationListenerService` และต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน |
 
 ### ทำไมต้องมีรุ่น safe
 Google Play Protect **Enhanced Fraud Protection** สามารถบล็อกการติดตั้งแอปที่ sideload จากอินเทอร์เน็ตแบบห้ามติดตั้งต่อได้ เมื่อแอปประกาศสิทธิ์อ่อนไหวบางตัว โดยเฉพาะบริการที่ผูกกับ `BIND_NOTIFICATION_LISTENER_SERVICE` รุ่น 1.0.0 มีบริการนี้ จึงโดนบล็อกบนมือถือ
@@ -45,7 +53,7 @@ Google Play Protect **Enhanced Fraud Protection** สามารถบล็อ
 ## ฟีเจอร์ต่อเนื่องจาก v1.4.0
 
 - **ไอคอนแอปโฉมใหม่ Sunset Glass:** สร้างใหม่ครบทุกความละเอียด (legacy square/round + adaptive 432×432 จัดระยะ safe-zone กึ่งกลางคมชัดไม่โดนตัดขอบ)
-- **ป๊อปอัป "มีอะไรใหม่" (What's New):** เด้งสรุปรายการที่อัปเดตอัตโนมัติ 1 ครั้งเมื่ออัปเป็นเวอร์ชันใหม่ และกดเปิดดูย้อนหลังได้จากปุ่ม `v1.4.1 • มีอะไรใหม่` ในหน้า `ดูทั้งหมด`
+- **ป๊อปอัป "มีอะไรใหม่" (What's New):** เด้งสรุปรายการที่อัปเดตอัตโนมัติ 1 ครั้งเมื่ออัปเป็นเวอร์ชันใหม่ และกดเปิดดูย้อนหลังได้จากปุ่ม `v1.5.0 • มีอะไรใหม่` ในหน้า `ดูทั้งหมด`
 - **แก้หน้าตาตามจอรถจริง (1280×800 & 1024×600):**
   - หน้า `แอปทั้งหมด` พื้นหลังทึบขึ้น (~95%) ไม่มีหน้าหลักซ้อนทะลุ และเพิ่มระยะขอบล่างของกรอบป้ายชื่อแอปไม่ให้สระ/วรรณยุกต์ไทยชนขอบ
   - หน้าหลักจัดบาลานซ์ใหม่ ลดช่องว่างโล่ง, ตัดคำ `บลูทูธ` ซ้ำในการ์ดเพลง, ขยายปุ่มคุมเพลงใหญ่กดง่ายตอนขับ, เพิ่มไอคอนนำทางและปรับสีปุ่ม `เปิดแผนที่นำทาง` ให้เข้าชุด Sunset Glass, จัดกรอบไอคอนแอปโปรดให้สม่ำเสมอและตัวหนังสืออ่านชัดขึ้น
@@ -86,26 +94,26 @@ ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:testSafeReleaseUni
 ```
 3. ตั้งชื่อไฟล์ตามรูปแบบ `CarLauncher-safe-vX.Y.Z.apk` และ `CarLauncher-full-vX.Y.Z.apk` แล้วคำนวณ SHA-256 และขนาดไฟล์:
 ```bash
-sha256sum CarLauncher-safe-v1.4.1.apk CarLauncher-full-v1.4.1.apk
-stat -c '%s %n' CarLauncher-safe-v1.4.1.apk CarLauncher-full-v1.4.1.apk
+sha256sum CarLauncher-safe-v1.5.0.apk CarLauncher-full-v1.5.0.apk
+stat -c '%s %n' CarLauncher-safe-v1.5.0.apk CarLauncher-full-v1.5.0.apk
 ```
 4. สร้าง `version.json` ตามรูปแบบนี้ (ใส่ค่า SHA-256 และขนาดจริงของไฟล์ที่ build):
 ```json
 {
-  "versionCode": 6,
-  "versionName": "1.4.1",
+  "versionCode": 7,
+  "versionName": "1.5.0",
   "releaseNotes": "สิ่งที่เปลี่ยนแปลง",
   "publishedAt": "2026-12-31",
   "apks": {
     "safe": {
-      "fileName": "CarLauncher-safe-v1.4.1.apk",
-      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.4.1/CarLauncher-safe-v1.4.1.apk",
+      "fileName": "CarLauncher-safe-v1.5.0.apk",
+      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.5.0/CarLauncher-safe-v1.5.0.apk",
       "sha256": "<SHA-256 แบบ hex 64 ตัว>",
       "sizeBytes": 1234567
     },
     "full": {
-      "fileName": "CarLauncher-full-v1.4.1.apk",
-      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.4.1/CarLauncher-full-v1.4.1.apk",
+      "fileName": "CarLauncher-full-v1.5.0.apk",
+      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.5.0/CarLauncher-full-v1.5.0.apk",
       "sha256": "<SHA-256 แบบ hex 64 ตัว>",
       "sizeBytes": 1234567
     }
@@ -165,7 +173,7 @@ adb install -r CarLauncher-safe-v1.2.0.apk
 cd /workspace/car-launcher
 ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:testReleaseUnitTest :app:assembleRelease
 ```
-ไฟล์ Release APK ที่ลงนามแล้วจะอยู่ที่ `app/build/outputs/apk/release/app-release.apk` (และก๊อปปี้ไว้ที่ `releases/v1.4.1/CarLauncher-safe-v1.4.1.apk`)
+ไฟล์ Release APK ที่ลงนามแล้วจะอยู่ที่ `app/build/outputs/apk/release/app-release.apk` (และก๊อปปี้ไว้ที่ `releases/v1.5.0/CarLauncher-safe-v1.5.0.apk`)
 
 
 ## Build รุ่น safe และ full
@@ -177,5 +185,5 @@ ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:assembleSafeReleas
 - `app/build/outputs/apk/full/release/app-full-release.apk`
 
 ไฟล์ที่คัดลอกไว้ส่งมอบ:
-- `releases/v1.4.1/CarLauncher-safe-v1.4.1.apk`
-- `releases/v1.4.1/CarLauncher-full-v1.4.1.apk`
+- `releases/v1.5.0/CarLauncher-safe-v1.5.0.apk`
+- `releases/v1.5.0/CarLauncher-full-v1.5.0.apk`

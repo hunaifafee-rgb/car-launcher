@@ -72,9 +72,11 @@ fun WhatsNewDialog(
             modifier = Modifier
                 .fillMaxWidth(0.68f)
                 .heightIn(max = 520.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xF5191B2C))
-                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                .liquidGlass(
+                    shape = RoundedCornerShape(30.dp),
+                    topAlpha = 0.74f,
+                    bottomAlpha = 0.66f
+                )
                 .clickable(enabled = false) {}
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -250,9 +252,11 @@ fun AudioEqDialog(
             modifier = Modifier
                 .fillMaxWidth(0.78f)
                 .heightIn(max = 540.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xF5191B2C))
-                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
+                .liquidGlass(
+                    shape = RoundedCornerShape(30.dp),
+                    topAlpha = 0.74f,
+                    bottomAlpha = 0.66f
+                )
                 .clickable(enabled = false) {}
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -284,9 +288,7 @@ fun AudioEqDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                        .liquidGlass(shape = RoundedCornerShape(20.dp), topAlpha = 0.42f, bottomAlpha = 0.30f)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -433,11 +435,7 @@ fun AudioEqDialog(
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.horizontalGradient(listOf(Color(0xFF4A3928), Color(0xFF302B35))),
-                                    RoundedCornerShape(18.dp)
-                                )
-                                .border(1.dp, Color(0x66F4C15D), RoundedCornerShape(18.dp))
+                                .liquidGlass(shape = RoundedCornerShape(18.dp), topAlpha = 0.48f, bottomAlpha = 0.34f)
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Row(
