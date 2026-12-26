@@ -44,20 +44,15 @@ object SmartShortcuts {
     )
 
     private val youtubePriorityTiers: List<Pair<List<String>, List<String>>> = listOf(
-        // 1. NewPipe
+        // True open-source / ad-free clients first
         listOf("org.schabi.newpipe", "org.schabi.newpipe.nightly") to listOf("newpipe"),
-        // 2. PipePipe
-        listOf("InfinityLoop1308.NewPipeEnhanced") to listOf("pipepipe"),
-        // 3. LibreTube
+        listOf("InfinityLoop1309.NewPipeEnhanced", "InfinityLoop1308.NewPipeEnhanced") to listOf("pipepipe"),
         listOf("com.github.libretube") to listOf("libretube"),
-        // 4. Pure Tuber
+        listOf("app.revanced.android.youtube", "app.rvx.android.youtube") to listOf("revanced", "youtube rvx", "youtube vanced"),
+        listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv", "com.liskovsoft.smarttubetv.beta", "org.smarttube.stable", "org.smarttube.beta") to listOf("smarttube"),
+        // Other installed video apps: available only as an explicit choice
         listOf("free.tube.premium.advanced.tuber", "com.puretuber") to listOf("pure tuber", "puretuber"),
-        // 5. ReVanced / YouTube
-        listOf(
-            "app.revanced.android.youtube",
-            "app.rvx.android.youtube",
-            "com.google.android.youtube"
-        ) to listOf("revanced", "youtube")
+        listOf("com.google.android.youtube") to listOf("youtube")
     )
 
     private val equalizerExactPackages: Set<String> = setOf(
@@ -79,65 +74,85 @@ object SmartShortcuts {
         "bass boost"
     )
 
-    /**
-     * Resolves the highest-priority installed ad-free YouTube (or YouTube) app:
-     * NewPipe > PipePipe > LibreTube > Pure Tuber > ReVanced / YouTube.
-     */
+    /** Returns the first matching video app, including stock apps (legacy listing helper). */
     fun resolveAdFreeYoutubeApp(apps: List<InstalledApp>): InstalledApp? {
         return findAllVideoYoutubeApps(apps).firstOrNull()
     }
 
-    /**
-     * Returns all installed YouTube / ad-free YouTube apps ordered by priority.
-     */
-    fun findAllVideoYoutubeApps(apps: List<InstalledApp>): List<InstalledApp> {
-        if (apps.isEmpty()) return emptyList()
-        val result = ArrayList<InstalledApp>()
-        val used = HashSet<String>()
+    private fun isYoutubeMusic(app: InstalledApp): Boolean {
+        val pkg = app.packageName.lowercase()
+        val label = app.label.lowercase().trim()
+        return pkg.contains("youtube.music") || label.contains("yt music") || label.contains("youtube music")
+    }
 
-        for ((exactPkgs, labelKeywords) in youtubePriorityTiers) {
-            for (pkg in exactPkgs) {
-                val exact = apps.firstOrNull {
-                    it.packageName.equals(pkg, ignoreCase = true) && !used.contains(it.packageName)
-                }
-                if (exact != null) {
-                    used.add(exact.packageName)
-                    result.add(exact)
-                }
+    private fun youtubeTier(app: InstalledApp): Int {
+        if (isYoutubeMusic(app)) return -1
+        val label = app.label.lowercase().trim()
+        val pkg = app.packageName.lowercase()
+        // PipePipe's package contains "NewPipeEnhanced"; check its identity first.
+        if (pkg == "infinityloop1309.newpipeenhanced" || pkg == "infinityloop1308.newpipeenhanced" || label.contains("pipepipe") || pkg.contains("pipepipe")) return 1
+        for ((index, tier) in youtubePriorityTiers.withIndex()) {
+            if (tier.first.any { it.equals(pkg, ignoreCase = true) }) {
+                // ReVanced can retain the stock YouTube package name but change its label.
+                if (pkg == "com.google.android.youtube" &&
+                    (label.contains("revanced") || label.contains("vanced") || label.contains("rvx"))) return 3
+                return index
             }
-            for (app in apps) {
-                if (used.contains(app.packageName)) continue
-                val labelLower = app.label.lowercase()
-                val pkgLower = app.packageName.lowercase()
-                if (pkgLower.contains("youtube.music") || labelLower == "yt music" || labelLower == "youtube music") {
-                    continue
-                }
-                val matches = labelKeywords.any { kw ->
-                    labelLower.contains(kw) || pkgLower.contains(kw.replace(" ", ""))
-                }
-                if (matches) {
-                    used.add(app.packageName)
-                    result.add(app)
-                }
-            }
+            if (tier.second.any { kw -> label.contains(kw) || pkg.contains(kw.replace(" ", "")) }) return index
         }
-        return result
+        return -1
+    }
+
+    fun isOpenSourceAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 0..4
+
+    /**
+     * Home button resolution. Null means show the selector/installer.
+     * Pure Tuber and stock YouTube open directly only when the user explicitly chose them.
+     */
+    fun resolvePreferredYoutubeApp(apps: List<InstalledApp>, preferredYoutubePackage: String?): InstalledApp? {
+        AppCatalog.resolve(apps, preferredYoutubePackage)?.let { return it }
+        return findAllVideoYoutubeApps(apps).firstOrNull { isOpenSourceAdFreeYoutube(it) }
+    }
+
+    /** Returns all installed YouTube / ad-free YouTube apps ordered by priority. */
+    fun findAllVideoYoutubeApps(apps: List<InstalledApp>): List<InstalledApp> {
+        return apps.map { it to youtubeTier(it) }
+            .filter { it.second >= 0 }
+            .sortedBy { it.second }
+            .map { it.first }
+            .distinctBy { it.componentKey }
     }
 
     /**
      * Finds all installed head-unit EQ / DSP apps (e.g. both อีควอไลเซอร์ and Echo EQ).
      */
+    private fun normalized(value: String): String =
+        value.lowercase().filter { it.isLetterOrDigit() || Character.getType(it) == Character.NON_SPACING_MARK.toInt() || Character.getType(it) == Character.COMBINING_SPACING_MARK.toInt() }
+
     fun findEqualizerApps(apps: List<InstalledApp>): List<InstalledApp> {
         if (apps.isEmpty()) return emptyList()
+        val multi = apps.groupingBy { it.packageName }.eachCount()
         return apps.filter { app ->
-            val pkgLower = app.packageName.lowercase()
-            val labelLower = app.label.lowercase()
-            if (equalizerExactPackages.any { it.equals(pkgLower, ignoreCase = true) }) {
-                true
+            val pkg = app.packageName.lowercase()
+            val label = app.label.lowercase().trim()
+            val compactLabel = normalized(label)
+            val activity = app.activityName.substringAfterLast('.').lowercase()
+            val labelMatch = equalizerKeywords.any { kw ->
+                label.contains(kw) || compactLabel.contains(normalized(kw))
+            } || compactLabel in setOf("eq", "sound", "soundsettings", "audioeffects") ||
+                label.contains("ปรับโทนเสียง") || label.contains("ปรับแต่งเสียง") ||
+                label.contains("อีคิว") || label.contains("均衡器") || label.contains("音效")
+            if (labelMatch) return@filter true
+
+            val shared = (multi[app.packageName] ?: 0) > 1
+            if (shared) {
+                // Do not classify every sibling activity of a shared factory APK as EQ.
+                equalizerKeywords.any { activity.contains(it.replace(" ", "")) } ||
+                    activity == "eq" || activity == "eqactivity" || activity.startsWith("eqactivity")
             } else {
-                equalizerKeywords.any { kw ->
-                    labelLower.contains(kw) || pkgLower.contains(kw.replace(" ", ""))
-                }
+                equalizerExactPackages.any { it.equals(pkg, ignoreCase = true) } ||
+                    equalizerKeywords.any { kw -> pkg.contains(kw.replace(" ", "")) } ||
+                    pkg.endsWith(".eq") || pkg.contains(".eq.")
             }
         }
     }
@@ -147,7 +162,7 @@ object SmartShortcuts {
      */
     fun countInstalledHidden(apps: List<InstalledApp>, hiddenPackages: Set<String>): Int {
         if (apps.isEmpty() || hiddenPackages.isEmpty()) return 0
-        return apps.count { hiddenPackages.contains(it.packageName) }
+        return apps.count { AppCatalog.isHidden(apps, hiddenPackages, it) }
     }
 
     /**
@@ -160,9 +175,9 @@ object SmartShortcuts {
         query: String = ""
     ): List<InstalledApp> {
         val baseList = if (showHiddenOnly) {
-            apps.filter { hiddenPackages.contains(it.packageName) }
+            apps.filter { AppCatalog.isHidden(apps, hiddenPackages, it) }
         } else {
-            apps.filter { !hiddenPackages.contains(it.packageName) }
+            apps.filter { !AppCatalog.isHidden(apps, hiddenPackages, it) }
         }
         val q = query.trim()
         if (q.isEmpty()) return baseList
@@ -240,27 +255,43 @@ object SmartShortcuts {
         "com.google.android.youtube"
     )
 
-    fun findZlinkApp(apps: List<InstalledApp>): InstalledApp? {
+    private fun findCarApp(
+        apps: List<InstalledApp>,
+        exactLabels: Set<String>,
+        keywords: List<String>
+    ): InstalledApp? {
         if (apps.isEmpty()) return null
+        apps.firstOrNull { normalized(it.label) in exactLabels }?.let { return it }
+        apps.firstOrNull { app ->
+            val label = app.label.lowercase()
+            keywords.any { label.contains(it) || normalized(label).contains(normalized(it)) }
+        }?.let { return it }
+        apps.firstOrNull { app ->
+            val activity = app.activityName.substringAfterLast('.').lowercase()
+            activity.isNotEmpty() && keywords.any { activity.contains(it.replace(" ", "").replace(".", "")) }
+        }?.let { return it }
+        val counts = apps.groupingBy { it.packageName }.eachCount()
         return apps.firstOrNull { app ->
-            val pkg = app.packageName.lowercase()
-            val label = app.label.lowercase()
-            label.contains("zlink5") || pkg.contains("zlink5")
-        } ?: apps.firstOrNull { app ->
-            val pkg = app.packageName.lowercase()
-            val label = app.label.lowercase()
-            ZLINK_KEYWORDS.any { kw -> pkg.contains(kw) || label.contains(kw) }
+            (counts[app.packageName] ?: 0) == 1 &&
+                keywords.any { app.packageName.lowercase().contains(it) }
         }
+    }
+
+    fun findZlinkApp(apps: List<InstalledApp>): InstalledApp? {
+        apps.firstOrNull { normalized(it.label).contains("zlink5") }?.let { return it }
+        return findCarApp(apps, setOf("zlink5", "zlink"), ZLINK_KEYWORDS)
     }
 
     fun findRadioApp(apps: List<InstalledApp>): InstalledApp? {
         if (apps.isEmpty()) return null
+        apps.firstOrNull { normalized(it.label) in setOf("วิทยุ", "radio", "fm", "fmradio", "carradio", "วิทยุfm", "收音机") }?.let { return it }
+        val counts = apps.groupingBy { it.packageName }.eachCount()
         val candidates = apps.filter { app ->
-            val pkg = app.packageName.lowercase()
             val label = app.label.lowercase()
-            RADIO_KEYWORDS.any { kw -> pkg.contains(kw) || label.contains(kw) }
+            val activity = app.activityName.substringAfterLast('.').lowercase()
+            RADIO_KEYWORDS.any { label.contains(it) || activity.contains(it.replace(" ", "")) } ||
+                ((counts[app.packageName] ?: 0) == 1 && RADIO_KEYWORDS.any { app.packageName.lowercase().contains(it) })
         }
-        if (candidates.isEmpty()) return null
         return candidates.sortedWith(
             compareBy<InstalledApp>(
                 { !it.label.contains("วิทยุ") },
@@ -270,18 +301,8 @@ object SmartShortcuts {
         ).firstOrNull()
     }
 
-    fun findAvInApp(apps: List<InstalledApp>): InstalledApp? {
-        if (apps.isEmpty()) return null
-        return apps.firstOrNull { app ->
-            val pkg = app.packageName.lowercase()
-            val label = app.label.lowercase().trim()
-            label == "av in" || label == "avin" || pkg.contains("avin") || pkg.contains("av_in")
-        } ?: apps.firstOrNull { app ->
-            val pkg = app.packageName.lowercase()
-            val label = app.label.lowercase()
-            AV_IN_KEYWORDS.any { kw -> pkg.contains(kw) || label.contains(kw) }
-        }
-    }
+    fun findAvInApp(apps: List<InstalledApp>): InstalledApp? =
+        findCarApp(apps, setOf("avin", "av", "aux", "auxin", "avinput", "cvbs", "กล้องมองหลัง"), AV_IN_KEYWORDS)
 
     fun suggestAppsToHide(
         apps: List<InstalledApp>,
@@ -299,18 +320,18 @@ object SmartShortcuts {
                 label == "ตั้งค่ารถ" ||
                 label == "settings" ||
                 label == "car settings" ||
-                pkg == "com.android.settings" ||
-                pkg.endsWith(".carsettings")
+                ((pkg == "com.android.settings" || pkg.endsWith(".carsettings")) &&
+                    apps.count { it.packageName == app.packageName } == 1)
         }
         if (settingsApps.size >= 2) {
             val primary = settingsApps.firstOrNull { it.packageName == "com.android.settings" }
                 ?: settingsApps.firstOrNull { it.label.trim() == "การตั้งค่า" }
                 ?: settingsApps.first()
             for (app in settingsApps) {
-                if (app.packageName != primary.packageName &&
-                    app.packageName !in alreadyHidden &&
+                if (app.componentKey != primary.componentKey &&
+                    !AppCatalog.isHidden(apps, alreadyHidden, app) &&
                     app.packageName != "com.android.settings" &&
-                    added.add(app.packageName)
+                    added.add(app.componentKey)
                 ) {
                     suggestions.add(HideSuggestion(app, "แอปตั้งค่าซ้ำ"))
                 }
@@ -318,10 +339,10 @@ object SmartShortcuts {
         }
 
         for (app in apps) {
-            if (app.packageName in alreadyHidden || app.packageName in added) continue
+            if (AppCatalog.isHidden(apps, alreadyHidden, app) || app.componentKey in added) continue
             if (isProtectedApp(app)) continue
             val reason = matchFactoryClutterReason(app) ?: continue
-            if (added.add(app.packageName)) {
+            if (added.add(app.componentKey)) {
                 suggestions.add(HideSuggestion(app, reason))
             }
         }

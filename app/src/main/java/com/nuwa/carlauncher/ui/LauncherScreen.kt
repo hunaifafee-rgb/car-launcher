@@ -86,6 +86,7 @@ data class LauncherUiState(
     val themeMode: LauncherThemeMode = LauncherThemeMode.AUTO,
     val isNightActive: Boolean = false,
     val navPackage: String? = null,
+    val preferredYoutubePackage: String? = null,
     val isDefaultHome: Boolean = false,
     val nightDimmerPercent: Int = 0,
     val speedAlertLimitKmh: Int = 0,
@@ -173,15 +174,20 @@ fun LauncherScreen(
     onToggleHideApp: (packageName: String) -> Unit,
     onHideMultipleApps: (Set<String>) -> Unit,
     onUnhideAllApps: () -> Unit,
-    onSetNavigationApp: (packageName: String) -> Unit
+    onSetNavigationApp: (packageName: String) -> Unit,
+    onSetPreferredYoutube: (String?) -> Unit = {},
+    onVolumeChanged: () -> Unit = {},
+    toneController: com.nuwa.carlauncher.media.ToneEqualizerController
 ) {
     val appsByPkg = remember(state.installedApps) {
-        state.installedApps.associateBy { it.packageName }
+        com.nuwa.carlauncher.data.AppCatalog.index(state.installedApps)
     }
     val youtubeApps = remember(state.installedApps) {
         SmartShortcuts.findAllVideoYoutubeApps(state.installedApps)
     }
-    val bestYoutubeApp = youtubeApps.firstOrNull()
+    val bestYoutubeApp = remember(state.installedApps, state.preferredYoutubePackage) {
+        SmartShortcuts.resolvePreferredYoutubeApp(state.installedApps, state.preferredYoutubePackage)
+    }
     val eqApps = remember(state.installedApps) {
         SmartShortcuts.findEqualizerApps(state.installedApps)
     }
@@ -213,7 +219,7 @@ fun LauncherScreen(
                 LayoutMetrics(
                     isCompact = true,
                     outerPadH = 18.dp,
-                    outerPadV = 12.dp,
+                    outerPadV = 10.dp,
                     colGap = 16.dp,
                     clockSp = 46.sp,
                     dateSp = 13.5.sp,
@@ -227,10 +233,10 @@ fun LauncherScreen(
                     mediaIconSize = 23.dp,
                     ctaHeight = 52.dp,
                     ctaSp = 16.sp,
-                    favIconSize = 54.dp,
+                    favIconSize = 48.dp,
                     favIconRadius = 16.dp,
                     favLabelSp = 12.5.sp,
-                    dockHeight = 54.dp,
+                    dockHeight = 50.dp,
                     dockLabelSp = 12.sp
                 )
             } else {
@@ -265,11 +271,17 @@ fun LauncherScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             // === HOME SCREEN: Cockpit v2.0 iOS Liquid Glass ===
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
                     .padding(horizontal = m.outerPadH, vertical = m.outerPadV),
+                verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
+            ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(m.colGap)
             ) {
                 // === LEFT COLUMN (44%): Clock+Weather, Speedometer Arc, Music Card, Sunset-Amber Nav CTA ===
@@ -417,6 +429,25 @@ fun LauncherScreen(
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
                 ) {
+                    FeaturedMediaActions(
+                        youtubeApp = bestYoutubeApp,
+                        eqApps = eqApps,
+                        volumePercent = state.volumePercent,
+                        isMuted = state.isMuted,
+                        tonePreset = toneController.selectedPreset,
+                        isNightActive = state.isNightActive,
+                        isCompact = m.isCompact,
+                        onYoutubeClick = {
+                            if (bestYoutubeApp != null) {
+                                onLaunchApp(bestYoutubeApp.componentKey)
+                            } else {
+                                showYoutubeDialog = true
+                            }
+                        },
+                        onYoutubeLongClick = { showYoutubeDialog = true },
+                        onAudioEqClick = { showAudioEqDialog = true }
+                    )
+
                     // 1. Minimalist iOS Header Row: แอปโปรด + [Auto-update banner if any] + Gear + ดูทั้งหมด
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -525,7 +556,7 @@ fun LauncherScreen(
                                             m = m,
                                             onClick = {
                                                 if (app != null) {
-                                                    onLaunchApp(app.packageName)
+                                                    onLaunchApp(app.componentKey)
                                                 } else {
                                                     pickingForSlotIndex = slotIndex
                                                 }
@@ -539,37 +570,30 @@ fun LauncherScreen(
                         }
                     }
 
-                    // 3. On-Screen Volume (− / Mute% / +) + Essential Car Controls Dock!
-                    QuickCarDockStrip(
-                        volumePercent = state.volumePercent,
-                        isMuted = state.isMuted,
-                        nightDimmerPercent = state.nightDimmerPercent,
-                        bestYoutubeApp = bestYoutubeApp,
-                        zlinkApp = zlinkApp,
-                        radioApp = radioApp,
-                        avInApp = avInApp,
-                        isNightActive = state.isNightActive,
-                        dockHeight = m.dockHeight,
-                        labelSp = m.dockLabelSp,
-                        onVolumeDown = onVolumeDown,
-                        onVolumeToggleMute = onVolumeToggleMute,
-                        onVolumeUp = onVolumeUp,
-                        onToggleNightDimmerQuick = onToggleNightDimmerQuick,
-                        onOpenCockpitSettings = onShowCockpitSettings,
-                        onYoutubeClick = {
-                            if (bestYoutubeApp != null) {
-                                onLaunchApp(bestYoutubeApp.packageName)
-                            } else {
-                                showYoutubeDialog = true
-                            }
-                        },
-                        onYoutubeLongClick = { showYoutubeDialog = true },
-                        onAudioEqClick = { showAudioEqDialog = true },
-                        onZlinkClick = { onLaunchCarShortcut(zlinkApp, "ZLINK5") },
-                        onRadioClick = { onLaunchCarShortcut(radioApp, "วิทยุ") },
-                        onAvInClick = { onLaunchCarShortcut(avInApp, "Av In") }
-                    )
                 }
+            }
+
+            // === Full-width essential controls for head units without physical buttons ===
+            QuickCarDockStrip(
+                volumePercent = state.volumePercent,
+                isMuted = state.isMuted,
+                nightDimmerPercent = state.nightDimmerPercent,
+                zlinkApp = zlinkApp,
+                radioApp = radioApp,
+                avInApp = avInApp,
+                isNightActive = state.isNightActive,
+                dockHeight = m.dockHeight,
+                labelSp = m.dockLabelSp,
+                onVolumeDown = onVolumeDown,
+                onVolumeToggleMute = onVolumeToggleMute,
+                onVolumeUp = onVolumeUp,
+                onToggleNightDimmerQuick = onToggleNightDimmerQuick,
+                onOpenCockpitSettings = onShowCockpitSettings,
+                onAudioEqClick = { showAudioEqDialog = true },
+                onZlinkClick = { onLaunchCarShortcut(zlinkApp, "ZLINK5") },
+                onRadioClick = { onLaunchCarShortcut(radioApp, "วิทยุ") },
+                onAvInClick = { onLaunchCarShortcut(avInApp, "Av In") }
+            )
             }
 
             // === APP DRAWER: 100% OPAQUE iOS App Library Style ===
@@ -639,7 +663,7 @@ fun LauncherScreen(
                     apps = state.installedApps,
                     appRepository = appRepository,
                     onPick = { app ->
-                        onSetFavoriteSlot(slotIdx, app.packageName)
+                        onSetFavoriteSlot(slotIdx, app.componentKey)
                         pickingForSlotIndex = null
                     },
                     onDismiss = { pickingForSlotIndex = null }
@@ -652,7 +676,7 @@ fun LauncherScreen(
                     apps = state.installedApps,
                     appRepository = appRepository,
                     onPick = { app ->
-                        onSetNavigationApp(app.packageName)
+                        onSetNavigationApp(app.componentKey)
                         pickingNavApp = false
                     },
                     onDismiss = { pickingNavApp = false }
@@ -660,18 +684,18 @@ fun LauncherScreen(
             }
 
             drawerActionApp?.let { app ->
-                val isPinned = app.packageName in state.favoriteSlots
-                val isHidden = app.packageName in state.hiddenPackages
+                val isPinned = com.nuwa.carlauncher.data.AppCatalog.isPinned(state.installedApps, state.favoriteSlots, app)
+                val isHidden = com.nuwa.carlauncher.data.AppCatalog.isHidden(state.installedApps, state.hiddenPackages, app)
                 DrawerAppActionDialog(
                     app = app,
                     isPinned = isPinned,
                     isHidden = isHidden,
                     onTogglePin = {
-                        onTogglePinFavorite(app.packageName)
+                        onTogglePinFavorite(app.componentKey)
                         drawerActionApp = null
                     },
                     onToggleHide = {
-                        onToggleHideApp(app.packageName)
+                        onToggleHideApp(app.componentKey)
                         drawerActionApp = null
                     },
                     onDismiss = { drawerActionApp = null }
@@ -691,7 +715,9 @@ fun LauncherScreen(
                         showYoutubeDialog = false
                         onOpenUrl(url)
                     },
-                    onDismiss = { showYoutubeDialog = false }
+                    onDismiss = { showYoutubeDialog = false },
+                    preferredYoutubePackage = state.preferredYoutubePackage,
+                    onSetPreferredYoutube = onSetPreferredYoutube
                 )
             }
 
@@ -711,7 +737,9 @@ fun LauncherScreen(
                         showAudioEqDialog = false
                         onOpenUrl(url)
                     },
-                    onDismiss = { showAudioEqDialog = false }
+                    onDismiss = { showAudioEqDialog = false },
+                    toneController = toneController,
+                    onVolumeChanged = onVolumeChanged
                 )
             }
 
@@ -987,7 +1015,7 @@ private fun FavoriteSlotTile(
         ) {
             if (app != null) {
                 AppIconBitmap(
-                    packageName = app.packageName,
+                    packageName = app.componentKey,
                     label = app.label,
                     appRepository = appRepository,
                     size = m.favIconSize,
@@ -1096,11 +1124,13 @@ private fun AppDrawerOverlay(
     var query by remember { mutableStateOf("") }
     var showHiddenOnly by remember { mutableStateOf(false) }
 
-    val installedPkgSet = remember(state.installedApps) {
-        state.installedApps.map { it.packageName }.toSet()
+    val activeHiddenCount = remember(state.hiddenPackages, state.installedApps) {
+        SmartShortcuts.countInstalledHidden(state.installedApps, state.hiddenPackages)
     }
-    val activeHiddenCount = remember(state.hiddenPackages, installedPkgSet) {
-        state.hiddenPackages.count { it in installedPkgSet }
+    val pinnedKeys = remember(state.installedApps, state.favoriteSlots) {
+        state.favoriteSlots.mapNotNull {
+            com.nuwa.carlauncher.data.AppCatalog.resolve(state.installedApps, it)?.componentKey
+        }.toSet()
     }
 
     LaunchedEffect(activeHiddenCount) {
@@ -1112,7 +1142,7 @@ private fun AppDrawerOverlay(
     val filteredApps = remember(state.installedApps, state.hiddenPackages, query, showHiddenOnly) {
         val q = query.trim().lowercase()
         state.installedApps.filter { app ->
-            val isHidden = app.packageName in state.hiddenPackages
+            val isHidden = com.nuwa.carlauncher.data.AppCatalog.isHidden(state.installedApps, state.hiddenPackages, app)
             val visibilityMatch = if (showHiddenOnly) isHidden else !isHidden
             val queryMatch = q.isEmpty() ||
                 app.label.lowercase().contains(q) ||
@@ -1342,11 +1372,11 @@ private fun AppDrawerOverlay(
                 horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp),
                 verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
             ) {
-                items(filteredApps, key = { it.packageName }) { app ->
-                    val isPinned = app.packageName in state.favoriteSlots
+                items(filteredApps, key = { it.componentKey }) { app ->
+                    val isPinned = app.componentKey in pinnedKeys
                     val tileShape = RoundedCornerShape(20.dp)
                     PressableScale(
-                        onClick = { onLaunchApp(app.packageName) },
+                        onClick = { onLaunchApp(app.componentKey) },
                         onLongClick = { onLongPressApp(app) },
                         shape = tileShape
                     ) {
@@ -1372,7 +1402,7 @@ private fun AppDrawerOverlay(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 AppIconBitmap(
-                                    packageName = app.packageName,
+                                    packageName = app.componentKey,
                                     label = app.label,
                                     appRepository = appRepository,
                                     size = if (isCompact) 54.dp else 60.dp,
@@ -1612,7 +1642,7 @@ private fun AppPickerDialog(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(filtered, key = { it.packageName }) { app ->
+                items(filtered, key = { it.componentKey }) { app ->
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
@@ -1623,7 +1653,7 @@ private fun AppPickerDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AppIconBitmap(
-                            packageName = app.packageName,
+                            packageName = app.componentKey,
                             label = app.label,
                             appRepository = appRepository,
                             size = 46.dp,

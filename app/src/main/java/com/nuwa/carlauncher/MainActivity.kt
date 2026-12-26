@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
     private var showUpdateDialog by mutableStateOf(false)
     private var usePreloadedUpdate by mutableStateOf(false)
 
+    private var hasResumedOnce = false
+    private val toneController = com.nuwa.carlauncher.media.ToneEqualizerController()
     private var autoPlayTriggered = false
     private var timeReceiverRegistered = false
     private var packageReceiverRegistered = false
@@ -150,11 +152,13 @@ class MainActivity : ComponentActivity() {
                     isNightActive = parsed.themeMode.resolveDark(hour),
                     autoPlayMusic = parsed.autoPlayMusic,
                     navPackage = parsed.navPackage,
+                    preferredYoutubePackage = prefs.preferredYoutubePackage,
                     nightDimmerPercent = parsed.nightDimmerPercent,
                     speedAlertLimitKmh = parsed.speedAlertLimitKmh,
                     autoCheckUpdates = parsed.autoCheckUpdates,
                     autoDownloadWifi = parsed.autoDownloadWifi
                 )
+                reloadInstalledApps()
                 Toast.makeText(this@MainActivity, "นำเข้าการตั้งค่าเรียบร้อยแล้ว", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this@MainActivity, "ไฟล์สำรองไม่ถูกต้องหรือเสียหาย", Toast.LENGTH_SHORT).show()
@@ -248,6 +252,7 @@ class MainActivity : ComponentActivity() {
             themeMode = themeMode,
             isNightActive = themeMode.resolveDark(cal.get(Calendar.HOUR_OF_DAY)),
             navPackage = prefs.getNavigationPackage(),
+            preferredYoutubePackage = prefs.preferredYoutubePackage,
             isDefaultHome = checkIsDefaultHome(),
             nightDimmerPercent = savedDimmer,
             speedAlertLimitKmh = prefs.getSpeedAlertLimitKmh(),
@@ -301,7 +306,7 @@ class MainActivity : ComponentActivity() {
                 onLaunchApp = { pkg -> appRepository.launchApp(pkg) },
                 onLaunchCarShortcut = { app, label ->
                     if (app != null) {
-                        appRepository.launchApp(app.packageName)
+                        appRepository.launchApp(app)
                     } else {
                         Toast.makeText(this, "ไม่พบแอป $label ในเครื่อง", Toast.LENGTH_SHORT).show()
                     }
@@ -361,6 +366,12 @@ class MainActivity : ComponentActivity() {
                 onToggleHideApp = { pkg -> toggleHideApp(pkg) },
                 onHideMultipleApps = { pkgs -> hideMultipleApps(pkgs) },
                 onUnhideAllApps = { unhideAllApps() },
+                onSetPreferredYoutube = { pkg ->
+                    prefs.preferredYoutubePackage = pkg
+                    uiState = uiState.copy(preferredYoutubePackage = prefs.preferredYoutubePackage)
+                },
+                onVolumeChanged = { syncVolumeState() },
+                toneController = toneController,
                 onSetNavigationApp = { pkg ->
                     prefs.setNavigationPackage(pkg)
                     uiState = uiState.copy(navPackage = pkg)
@@ -387,6 +398,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Package broadcasts are not received while the launcher is stopped (e.g. during installation).
+        if (hasResumedOnce) reloadInstalledApps()
+        hasResumedOnce = true
         refreshClockAndTheme()
         syncVolumeState()
         val hasLoc = statusManager.hasLocationPermission()
@@ -404,6 +418,11 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         statusManager.stopLocationUpdates()
+    }
+
+    override fun onDestroy() {
+        toneController.release()
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -575,6 +594,20 @@ class MainActivity : ComponentActivity() {
     private fun reloadInstalledApps() {
         lifecycleScope.launch {
             val apps = appRepository.loadInstalledApps()
+            // Keep legacy favorites, hidden apps and navigation tied to the same activity as before.
+            val savedFavorites = prefs.getFavoriteSlots()
+            val migratedFavorites = savedFavorites.map { it?.let(appRepository::canonicalKey) }
+            if (prefs.isFavoritesInitialized() && migratedFavorites != savedFavorites) {
+                prefs.setFavoriteSlots(migratedFavorites)
+            }
+            val savedHidden = prefs.getHiddenPackages()
+            val migratedHidden = savedHidden.map(appRepository::canonicalKey).toSet()
+            if (migratedHidden != savedHidden) prefs.setHiddenPackages(migratedHidden)
+            val savedNav = prefs.getNavigationPackage()
+            if (savedNav != null) {
+                val migratedNav = appRepository.canonicalKey(savedNav)
+                if (migratedNav != savedNav) prefs.setNavigationPackage(migratedNav)
+            }
             val favorites = if (!prefs.isFavoritesInitialized()) {
                 val initial = appRepository.buildInitialFavoriteSlots(apps)
                 prefs.setFavoriteSlots(initial)
@@ -584,14 +617,20 @@ class MainActivity : ComponentActivity() {
             }
             uiState = uiState.copy(
                 installedApps = apps,
-                favoriteSlots = favorites
+                favoriteSlots = favorites,
+                hiddenPackages = prefs.getHiddenPackages(),
+                navPackage = prefs.getNavigationPackage()
             )
         }
     }
 
     private fun togglePinFavorite(packageName: String) {
         val slots = prefs.getFavoriteSlots().toMutableList()
-        val existingIndex = slots.indexOf(packageName)
+        val target = com.nuwa.carlauncher.data.AppCatalog.resolve(uiState.installedApps, packageName)
+        val existingIndex = slots.indexOfFirst { slot ->
+            slot == packageName || (target != null &&
+                com.nuwa.carlauncher.data.AppCatalog.matches(uiState.installedApps, slot, target))
+        }
         if (existingIndex >= 0) {
             slots[existingIndex] = null
             prefs.setFavoriteSlots(slots)
@@ -611,9 +650,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun toggleHideApp(packageName: String) {
-        val updated = prefs.toggleHiddenPackage(packageName)
+        val apps = uiState.installedApps
+        val updated = com.nuwa.carlauncher.data.AppCatalog.toggleHidden(apps, prefs.getHiddenPackages(), packageName)
+        prefs.setHiddenPackages(updated)
         uiState = uiState.copy(hiddenPackages = updated)
-        val isNowHidden = packageName in updated
+        val app = com.nuwa.carlauncher.data.AppCatalog.resolve(apps, packageName)
+        val isNowHidden = if (app != null) com.nuwa.carlauncher.data.AppCatalog.isHidden(apps, updated, app)
+            else packageName in updated
         Toast.makeText(
             this,
             if (isNowHidden) "ซ่อนแอปจากรายการแล้ว (กู้คืนได้ที่ 'ที่ซ่อน')" else "แสดงแอปกลับคืนแล้ว",

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -101,7 +103,7 @@ fun SpeedometerArcCard(
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 12.dp else 16.dp)
         ) {
             Box(
-                modifier = Modifier.size(if (isCompact) 108.dp else 132.dp),
+                modifier = Modifier.width(if (isCompact) 108.dp else 132.dp).fillMaxHeight(),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -318,11 +320,126 @@ fun AutoUpdateBanner(
  * Touch targets >= 44-48dp, iOS Liquid Glass styling.
  */
 @Composable
+fun FeaturedMediaActions(
+    youtubeApp: InstalledApp?,
+    eqApps: List<InstalledApp>,
+    volumePercent: Int,
+    isMuted: Boolean,
+    tonePreset: com.nuwa.carlauncher.media.TonePreset?,
+    isNightActive: Boolean,
+    isCompact: Boolean,
+    onYoutubeClick: () -> Unit,
+    onYoutubeLongClick: () -> Unit,
+    onAudioEqClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
+    ) {
+        FeaturedMediaButton(
+            title = "YouTube ไม่มีโฆษณา",
+            subtitle = youtubeApp?.let { it.label + " • กดค้างเพื่อเปลี่ยน" } ?: "แตะติดตั้งหรือเลือกแอป",
+            icon = CarIcons.Play,
+            accent = if (isNightActive) Color(0xFFE97870) else Color(0xFFFF806F),
+            base = if (isNightActive) Color(0xFF432A3B) else Color(0xFF713544),
+            isCompact = isCompact,
+            onClick = onYoutubeClick,
+            onLongClick = onYoutubeLongClick,
+            modifier = Modifier.weight(1f)
+        )
+        FeaturedMediaButton(
+            title = "ปรับโทนเสียง / EQ",
+            subtitle = tonePreset?.labelThai
+                ?: if (eqApps.isNotEmpty()) eqApps.take(2).joinToString(" • ") { it.label }
+                else if (isMuted) "ปิดเสียงอยู่ • แตะเพื่อปรับ"
+                else "เสียง $volumePercent% • แตะเพื่อปรับโทน",
+            icon = CarIcons.Equalizer,
+            accent = if (isNightActive) Color(0xFFE5BC70) else Color(0xFFF5C76E),
+            base = if (isNightActive) Color(0xFF443A2D) else Color(0xFF65502F),
+            isCompact = isCompact,
+            onClick = onAudioEqClick,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun FeaturedMediaButton(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    base: Color,
+    isCompact: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null
+) {
+    val shape = RoundedCornerShape(22.dp)
+    PressableScale(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        shape = shape,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isCompact) 60.dp else 64.dp)
+                .background(
+                    Brush.linearGradient(
+                        listOf(base.copy(alpha = 0.96f), base.copy(alpha = 0.72f), Color(0xCC211D32))
+                    )
+                )
+                .border(
+                    1.dp,
+                    Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), accent.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))),
+                    shape
+                )
+                .padding(horizontal = if (isCompact) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 9.dp else 12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(if (isCompact) 40.dp else 44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.48f), accent.copy(alpha = 0.22f))))
+                    .border(0.75.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(if (isCompact) 24.dp else 26.dp))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = if (isCompact) 15.sp else 17.sp,
+                    lineHeight = if (isCompact) 20.sp else 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = Color.White.copy(alpha = 0.82f),
+                    fontSize = if (isCompact) 11.sp else 12.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** Full-width, non-scrolling dock: every essential control is visible and one tap away. */
+@Composable
 fun QuickCarDockStrip(
     volumePercent: Int,
     isMuted: Boolean,
     nightDimmerPercent: Int,
-    bestYoutubeApp: InstalledApp?,
     zlinkApp: InstalledApp?,
     radioApp: InstalledApp?,
     avInApp: InstalledApp?,
@@ -334,8 +451,6 @@ fun QuickCarDockStrip(
     onVolumeUp: () -> Unit,
     onToggleNightDimmerQuick: () -> Unit,
     onOpenCockpitSettings: () -> Unit,
-    onYoutubeClick: () -> Unit,
-    onYoutubeLongClick: () -> Unit,
     onAudioEqClick: () -> Unit,
     onZlinkClick: () -> Unit,
     onRadioClick: () -> Unit,
@@ -349,161 +464,96 @@ fun QuickCarDockStrip(
             Brush.verticalGradient(listOf(Color(0xB22B214A), Color(0xA01C1636)))
         }
     }
-    val dimFill = remember(isNightActive) {
-        if (isNightActive) {
-            Brush.verticalGradient(listOf(Color(0x8A151A2E), Color(0x80101424)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0x6E211938), Color(0x6417122B)))
-        }
-    }
     val glassBorder = rememberLiquidGlassBorder(
         alphaTop = if (isNightActive) 0.18f else 0.24f,
         alphaBottom = 0.04f
     )
 
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. On-screen Volume Control Capsule: [ − ] [ Mute / % ] [ + ]
         Row(
             modifier = Modifier
+                .weight(1.8f)
                 .height(dockHeight)
                 .clip(CircleShape)
                 .background(pillFill)
                 .border(0.75.dp, glassBorder, CircleShape)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            VolumeStepButton(
-                symbol = "−",
-                size = (dockHeight - 8.dp).coerceAtLeast(44.dp),
-                onClick = onVolumeDown
-            )
+            VolumeStepButton(symbol = "−", size = (dockHeight - 6.dp).coerceAtLeast(44.dp), onClick = onVolumeDown)
             PressableScale(
                 onClick = onVolumeToggleMute,
                 onLongClick = onAudioEqClick,
-                shape = CircleShape
+                shape = CircleShape,
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
             ) {
                 Row(
                     modifier = Modifier
-                        .height((dockHeight - 8.dp).coerceAtLeast(44.dp))
-                        .widthIn(min = 66.dp)
-                        .background(if (isMuted) Color(0x38FF5D5D) else Color(0x16FFFFFF))
-                        .padding(horizontal = 10.dp),
+                        .fillMaxWidth()
+                        .height((dockHeight - 10.dp).coerceAtLeast(40.dp))
+                        .background(if (isMuted) Color(0x38FF5D5D) else Color(0x16FFFFFF)),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
                 ) {
                     Icon(
                         imageVector = if (isMuted || volumePercent == 0) CarIcons.VolumeOff else CarIcons.VolumeUp,
                         contentDescription = "ปิด/เปิดเสียง",
                         tint = if (isMuted || volumePercent == 0) DashboardColors.WarningCoral else Color.White,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = if (isMuted) "ปิด" else "$volumePercent%",
+                        text = if (isMuted) "ปิดเสียง" else "$volumePercent%",
                         color = if (isMuted) Color(0xFFFFB4B4) else Color.White,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                 }
             }
-            VolumeStepButton(
-                symbol = "+",
-                size = (dockHeight - 8.dp).coerceAtLeast(44.dp),
-                onClick = onVolumeUp
-            )
+            VolumeStepButton(symbol = "+", size = (dockHeight - 6.dp).coerceAtLeast(44.dp), onClick = onVolumeUp)
         }
 
-        // 2. Audio / EQ button
-        CarDockButton(
-            title = "เสียง / EQ",
-            subtitle = "อีควอไลเซอร์",
-            icon = CarIcons.Equalizer,
-            iconTint = Color(0xFFF4C15D),
-            backgroundBrush = pillFill,
-            borderBrush = glassBorder,
-            enabledLook = true,
-            height = dockHeight,
-            labelSp = labelSp,
-            onClick = onAudioEqClick
-        )
-
-        // 3. Quick Night Dimmer toggle (tap = 0% <-> 35%, long-press = Cockpit Settings)
         CarDockButton(
             title = "หรี่แสง",
             subtitle = if (nightDimmerPercent > 0) "$nightDimmerPercent%" else "ปิด",
             icon = CarIcons.VisibilityOff,
             iconTint = if (nightDimmerPercent > 0) Color(0xFFF59E0B) else Color(0xCCFFFFFF),
-            backgroundBrush = pillFill,
-            borderBrush = glassBorder,
-            enabledLook = true,
-            height = dockHeight,
-            labelSp = labelSp,
-            onClick = onToggleNightDimmerQuick,
-            onLongClick = onOpenCockpitSettings
+            backgroundBrush = pillFill, borderBrush = glassBorder, enabledLook = true,
+            height = dockHeight, labelSp = labelSp,
+            onClick = onToggleNightDimmerQuick, onLongClick = onOpenCockpitSettings,
+            modifier = Modifier.weight(1f)
         )
-
-        // 4. YouTube Ad-Free
-        CarDockButton(
-            title = bestYoutubeApp?.label?.take(11) ?: "YouTube",
-            subtitle = if (bestYoutubeApp != null) "ไม่มีโฆษณา" else "เลือกแอป",
-            icon = CarIcons.Play,
-            iconTint = Color(0xFFFF7A6B),
-            backgroundBrush = pillFill,
-            borderBrush = glassBorder,
-            enabledLook = true,
-            height = dockHeight,
-            labelSp = labelSp,
-            onClick = onYoutubeClick,
-            onLongClick = onYoutubeLongClick
-        )
-
-        // 5. ZLINK5
         CarDockButton(
             title = "ZLINK5",
             subtitle = if (zlinkApp != null) "CarPlay/AA" else "ไม่พบแอป",
             icon = CarIcons.PhoneLink,
             iconTint = if (zlinkApp != null) Color(0xFF60A5FA) else Color(0x66FFFFFF),
-            backgroundBrush = if (zlinkApp != null) pillFill else dimFill,
-            borderBrush = glassBorder,
-            enabledLook = zlinkApp != null,
-            height = dockHeight,
-            labelSp = labelSp,
-            onClick = onZlinkClick
+            backgroundBrush = pillFill, borderBrush = glassBorder, enabledLook = zlinkApp != null,
+            height = dockHeight, labelSp = labelSp,
+            onClick = onZlinkClick, modifier = Modifier.weight(1f)
         )
-
-        // 6. Radio
         CarDockButton(
             title = "วิทยุ",
             subtitle = if (radioApp != null) "FM Radio" else "ไม่พบแอป",
             icon = CarIcons.Radio,
             iconTint = if (radioApp != null) Color(0xFF34D399) else Color(0x66FFFFFF),
-            backgroundBrush = if (radioApp != null) pillFill else dimFill,
-            borderBrush = glassBorder,
-            enabledLook = radioApp != null,
-            height = dockHeight,
-            labelSp = labelSp,
-            onClick = onRadioClick
+            backgroundBrush = pillFill, borderBrush = glassBorder, enabledLook = radioApp != null,
+            height = dockHeight, labelSp = labelSp,
+            onClick = onRadioClick, modifier = Modifier.weight(1f)
         )
-
-        // 7. Av In
         CarDockButton(
             title = "Av In",
             subtitle = if (avInApp != null) "สัญญาณภาพ" else "ไม่พบแอป",
             icon = CarIcons.VideoInput,
             iconTint = if (avInApp != null) Color(0xFFC084FC) else Color(0x66FFFFFF),
-            backgroundBrush = if (avInApp != null) pillFill else dimFill,
-            borderBrush = glassBorder,
-            enabledLook = avInApp != null,
-            height = dockHeight,
-            labelSp = labelSp,
-            onClick = onAvInClick
+            backgroundBrush = pillFill, borderBrush = glassBorder, enabledLook = avInApp != null,
+            height = dockHeight, labelSp = labelSp,
+            onClick = onAvInClick, modifier = Modifier.weight(1f)
         )
     }
 }
@@ -546,16 +596,19 @@ private fun CarDockButton(
     height: Dp,
     labelSp: TextUnit,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(18.dp)
     PressableScale(
         onClick = onClick,
         onLongClick = onLongClick,
-        shape = shape
+        shape = shape,
+        modifier = modifier
     ) {
         Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .height(height)
                 .background(backgroundBrush)
                 .border(0.75.dp, borderBrush, shape)

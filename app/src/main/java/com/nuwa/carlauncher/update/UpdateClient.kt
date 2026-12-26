@@ -82,7 +82,8 @@ class UpdateClient(private val context: Context) {
         val dir = updatesDir
         if (!dir.isDirectory) return
         dir.listFiles()?.forEach { f ->
-            if (keepFileName == null || f.name != keepFileName) f.delete()
+            if (!f.name.startsWith(ExternalAppInstaller.FILE_PREFIX) &&
+                (keepFileName == null || f.name != keepFileName)) f.delete()
         }
     }
 

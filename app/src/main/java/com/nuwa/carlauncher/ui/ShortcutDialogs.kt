@@ -159,187 +159,6 @@ fun WhatsNewDialog(
 }
 
 /**
- * Smart Ad-free YouTube selector & verified GitHub download helper.
- */
-@Composable
-fun YoutubeShortcutDialog(
-    installedVideoApps: List<InstalledApp>,
-    bestApp: InstalledApp?,
-    appRepository: AppRepository,
-    onLaunchApp: (String) -> Unit,
-    onOpenUrl: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xC8080A12))
-            .clickable { onDismiss() },
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.68f)
-                .heightIn(max = 540.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xF5191B2C))
-                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(24.dp))
-                .clickable(enabled = false) {}
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "YouTube ไม่มีโฆษณา",
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (installedVideoApps.isNotEmpty()) {
-                    Text(
-                        text = if (bestApp != null) {
-                            "แอปที่ตรวจพบในเครื่อง (แตะปุ่มหลักจะเปิด ${bestApp.label} อัตโนมัติ)"
-                        } else {
-                            "แอปวิดีโอที่พบในเครื่อง"
-                        },
-                        color = Color.White.copy(alpha = 0.78f),
-                        fontSize = 13.sp
-                    )
-                    installedVideoApps.forEach { app ->
-                        val isPrimary = app.packageName == bestApp?.packageName
-                        SquishClickable(
-                            onClick = {
-                                onDismiss()
-                                onLaunchApp(app.packageName)
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    if (isPrimary) Color(0x33F58A38) else Color.White.copy(alpha = 0.09f),
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (isPrimary) Color(0xFFF5A352) else Color.White.copy(alpha = 0.18f),
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                AppIconView(
-                                    packageName = app.packageName,
-                                    appRepository = appRepository,
-                                    size = 38.dp,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = app.label,
-                                        color = Color.White,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = if (isPrimary) "ค่าเริ่มต้นของปุ่มลัด • แตะเพื่อเปิด" else "แตะเพื่อเปิด",
-                                        color = Color.White.copy(alpha = 0.72f),
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        text = "ยังไม่พบแอป YouTube ไม่มีโฆษณาในเครื่อง เลือกติดตั้งจาก GitHub ด้านล่างได้เลย (ไม่ฝัง APK ในตัว Launcher เพื่อประหยัดพื้นที่)",
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Text(
-                    text = "ดาวน์โหลดแอปโอเพนซอร์สจาก GitHub (เหมาะกับจอ Android 9)",
-                    color = Color(0xFFFFCA8A),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
-
-                SmartShortcuts.YOUTUBE_RECOMMENDATIONS.forEach { rec ->
-                    SquishClickable(
-                        onClick = { onOpenUrl(rec.releaseUrl) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = rec.name,
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = rec.descriptionThai,
-                                    color = Color.White.copy(alpha = 0.74f),
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "เปิดลิงก์",
-                                color = Color(0xFFFFB56B),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                SquishClickable(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    modifier = Modifier
-                        .background(Color.White.copy(alpha = 0.14f), CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                        .padding(horizontal = 20.dp, vertical = 9.dp)
-                ) {
-                    Text(text = "ปิด", color = Color.White, fontSize = 14.sp)
-                }
-            }
-        }
-    }
-}
-
-/**
  * Compact Audio / EQ sheet: live Media Volume slider + Mute toggle (no background service)
  * + direct launch buttons for every detected head-unit EQ / DSP app.
  * Safely guards against SecurityException (DND policy) and zero/invalid maxVolume.
@@ -351,8 +170,11 @@ fun AudioEqDialog(
     onLaunchApp: (String) -> Unit,
     onOpenSystemEq: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    toneController: com.nuwa.carlauncher.media.ToneEqualizerController,
+    onVolumeChanged: () -> Unit = {}
 ) {
+    androidx.activity.compose.BackHandler { onDismiss() }
     val context = LocalContext.current
     val audioManager = remember {
         runCatching {
@@ -386,6 +208,7 @@ fun AudioEqDialog(
         if (ok) {
             currentVolume = clamped
             if (clamped > 0) lastNonZeroVolume = clamped
+            onVolumeChanged()
         } else if (!warnedBlocked) {
             warnedBlocked = true
             Toast.makeText(
@@ -393,6 +216,19 @@ fun AudioEqDialog(
                 "อุปกรณ์ไม่อนุญาตปรับเสียงจากแอปนี้",
                 Toast.LENGTH_SHORT
             ).show()
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(audioManager) {
+        while (true) {
+            kotlinx.coroutines.delay(700L)
+            if (volumeSupported) {
+                runCatching {
+                    val actual = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: currentVolume
+                    currentVolume = actual.coerceIn(0, maxVolume)
+                    if (currentVolume > 0) lastNonZeroVolume = currentVolume
+                }
+            }
         }
     }
 
@@ -412,7 +248,7 @@ fun AudioEqDialog(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.68f)
+                .fillMaxWidth(0.78f)
                 .heightIn(max = 540.dp)
                 .clip(RoundedCornerShape(24.dp))
                 .background(Color(0xF5191B2C))
@@ -427,7 +263,7 @@ fun AudioEqDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "ปรับเสียง / EQ ลำโพง",
+                    text = "ปรับโทนเสียง / EQ",
                     color = Color.White,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.SemiBold
@@ -552,6 +388,31 @@ fun AudioEqDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
+                    text = "โทนเสียงสำเร็จรูป",
+                    color = Color(0xFFFFCA8A),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.nuwa.carlauncher.media.TonePreset.entries.forEach { preset ->
+                        SheetButton(
+                            text = preset.labelThai,
+                            onClick = { toneController.apply(preset) },
+                            modifier = Modifier.weight(1f),
+                            selected = toneController.selectedPreset == preset
+                        )
+                    }
+                }
+                Text(
+                    text = toneController.statusThai,
+                    color = if (toneController.failed) Color(0xFFFFB4A8) else Color.White.copy(alpha = 0.72f),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+                Text(
                     text = if (eqApps.isNotEmpty()) {
                         "แอปปรับเสียง / EQ ในเครื่อง (คุม DSP ลำโพงรถโดยตรง)"
                     } else {
@@ -566,15 +427,18 @@ fun AudioEqDialog(
                     eqApps.forEach { eqApp ->
                         SquishClickable(
                             onClick = {
-                                onDismiss()
-                                onLaunchApp(eqApp.packageName)
+                                toneController.release()
+                                onLaunchApp(eqApp.componentKey)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                .background(
+                                    Brush.horizontalGradient(listOf(Color(0xFF4A3928), Color(0xFF302B35))),
+                                    RoundedCornerShape(18.dp)
+                                )
+                                .border(1.dp, Color(0x66F4C15D), RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -582,7 +446,7 @@ fun AudioEqDialog(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 AppIconView(
-                                    packageName = eqApp.packageName,
+                                    packageName = eqApp.componentKey,
                                     appRepository = appRepository,
                                     size = 38.dp,
                                     shape = RoundedCornerShape(10.dp)
@@ -597,7 +461,7 @@ fun AudioEqDialog(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "แตะเพื่อเปิดปรับเสียง / EQ",
+                                        text = "แตะเพื่อเปิดระบบปรับเสียงของจอรถ",
                                         color = Color.White.copy(alpha = 0.72f),
                                         fontSize = 12.sp
                                     )
@@ -606,41 +470,30 @@ fun AudioEqDialog(
                         }
                     }
                 } else {
-                    SquishClickable(
+                    Text(
+                        text = "ไม่พบแอป DSP ในเครื่อง ใช้แผงเสียงของระบบหรือติดตั้ง Equalizer314 ได้",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 12.sp
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SheetButton(
+                        text = "แผง EQ ของระบบ",
                         onClick = {
-                            onDismiss()
+                            toneController.release()
                             onOpenSystemEq()
                         },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = "เปิดหน้าปรับเสียงของระบบ Android",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-
-                    SquishClickable(
+                        modifier = Modifier.weight(1f)
+                    )
+                    SheetButton(
+                        text = "Equalizer314 บน GitHub",
                         onClick = { onOpenUrl(SmartShortcuts.EQUALIZER314_URL) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
-                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = "ยังไม่พบแอป EQ ในเครื่อง — ดู Equalizer314 โอเพนซอร์สบน GitHub",
-                            color = Color(0xFFFFB56B),
-                            fontSize = 12.sp
-                        )
-                    }
+                        modifier = Modifier.weight(1f),
+                        accent = Color.White
+                    )
                 }
             }
 
@@ -744,7 +597,7 @@ fun DuplicateCleanupDialog(
     onDismiss: () -> Unit
 ) {
     var selected by remember(suggestions) {
-        mutableStateOf(suggestions.map { it.app.packageName }.toSet())
+        mutableStateOf(suggestions.map { it.app.componentKey }.toSet())
     }
 
     Box(
@@ -834,7 +687,7 @@ fun DuplicateCleanupDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     suggestions.forEach { item ->
-                        val pkg = item.app.packageName
+                        val pkg = item.app.componentKey
                         val checked = pkg in selected
                         Row(
                             modifier = Modifier

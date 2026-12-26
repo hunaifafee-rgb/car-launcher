@@ -1,5 +1,6 @@
 package com.nuwa.carlauncher.data
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,12 +20,92 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class InstalledApp(
     val packageName: String,
-    val label: String
-)
+    val label: String,
+    val activityName: String = ""
+) {
+    val componentKey: String
+        get() = if (activityName.isBlank()) packageName else "$packageName/$activityName"
+}
+
+/** Pure helpers shared by favorites, hidden apps and navigation preferences. */
+object AppCatalog {
+    fun deduplicate(apps: List<InstalledApp>): List<InstalledApp> {
+        val components = HashSet<String>()
+        val labels = HashSet<String>()
+        val result = ArrayList<InstalledApp>()
+        for (app in apps) {
+            if (!components.add(app.componentKey)) continue
+            // Collapse duplicate aliases, but retain distinct factory functions in one APK.
+            if (!labels.add(app.packageName + "\u0000" + app.label.trim().lowercase())) continue
+            result.add(app)
+        }
+        return result
+    }
+
+    fun resolve(apps: List<InstalledApp>, key: String?): InstalledApp? {
+        if (key.isNullOrBlank()) return null
+        if (key.contains("/")) {
+            val pkg = key.substringBefore("/")
+            var activity = key.substringAfter("/")
+            if (activity.startsWith(".")) activity = pkg + activity
+            apps.firstOrNull { it.packageName == pkg && it.activityName == activity }?.let { return it }
+            return null
+        }
+        return apps.firstOrNull { it.packageName == key }
+    }
+
+    fun index(apps: List<InstalledApp>): Map<String, InstalledApp> {
+        val map = LinkedHashMap<String, InstalledApp>()
+        for (app in apps) {
+            if (app.packageName !in map) map[app.packageName] = app
+            map[app.componentKey] = app
+        }
+        return map
+    }
+
+    fun matches(apps: List<InstalledApp>, key: String?, app: InstalledApp): Boolean =
+        key != null && (key == app.componentKey || resolve(apps, key) == app)
+
+    fun isPinned(apps: List<InstalledApp>, slots: List<String?>, app: InstalledApp): Boolean =
+        slots.any { matches(apps, it, app) }
+
+    /** Legacy package-only hidden entries referred to the first (previously only visible) activity. */
+    fun isHidden(apps: List<InstalledApp>, hidden: Set<String>, app: InstalledApp): Boolean {
+        if (hidden.isEmpty()) return false
+        if (app.componentKey in hidden) return true
+        if (app.packageName in hidden) {
+            return apps.firstOrNull { it.packageName == app.packageName } == app
+        }
+        return false
+    }
+
+    fun toggleHidden(apps: List<InstalledApp>, hidden: Set<String>, key: String): Set<String> {
+        val app = resolve(apps, key)
+        if (app == null) {
+            return if (key in hidden) hidden - key else hidden + key
+        }
+        val result = hidden.toMutableSet()
+        if (isHidden(apps, hidden, app)) {
+            result.remove(app.componentKey)
+            if (app.packageName in result && apps.firstOrNull { it.packageName == app.packageName } == app) {
+                result.remove(app.packageName)
+            }
+        } else {
+            result.add(app.componentKey)
+        }
+        return result
+    }
+}
 
 class AppRepository(context: Context) {
     private val appContext = context.applicationContext
     private val pm: PackageManager = appContext.packageManager
+
+    @Volatile
+    private var legacyApps: Map<String, InstalledApp> = emptyMap()
+
+    @Volatile
+    private var cachedApps: List<InstalledApp> = emptyList()
 
     // Bounded cache for 2GB RAM head units (~64 small 96x96 icons max ≈ 2.3MB)
     private val iconCache = object : LruCache<String, ImageBitmap>(64) {}
@@ -35,21 +116,37 @@ class AppRepository(context: Context) {
         }
         val selfPkg = appContext.packageName
         val resolveInfos = pm.queryIntentActivities(mainIntent, 0)
-        val seen = LinkedHashMap<String, InstalledApp>()
+        val loaded = ArrayList<InstalledApp>()
         for (info in resolveInfos) {
-            val pkg = info.activityInfo?.packageName ?: continue
-            if (pkg == selfPkg || seen.containsKey(pkg)) continue
-            val label = info.loadLabel(pm)?.toString()?.trim().takeIf { !it.isNullOrEmpty() } ?: pkg
-            seen[pkg] = InstalledApp(packageName = pkg, label = label)
+            val activity = info.activityInfo ?: continue
+            val pkg = activity.packageName ?: continue
+            if (pkg == selfPkg) continue
+            val label = runCatching { info.loadLabel(pm)?.toString()?.trim() }.getOrNull()
+                .takeIf { !it.isNullOrEmpty() } ?: pkg
+            loaded.add(InstalledApp(packageName = pkg, label = label, activityName = activity.name.orEmpty()))
         }
-        seen.values.sortedBy { it.label.lowercase() }
+        val sorted = AppCatalog.deduplicate(loaded).sortedBy { it.label.lowercase() }
+        // Preserve the platform's first activity as the legacy package target.
+        val firstByPackage = LinkedHashMap<String, InstalledApp>()
+        for (app in AppCatalog.deduplicate(loaded)) {
+            if (app.packageName !in firstByPackage) firstByPackage[app.packageName] = app
+        }
+        legacyApps = firstByPackage
+        cachedApps = sorted
+        sorted
     }
 
     suspend fun loadIcon(packageName: String): ImageBitmap? {
         iconCache.get(packageName)?.let { return it }
         return withContext(Dispatchers.IO) {
             try {
-                val drawable = pm.getApplicationIcon(packageName)
+                val drawable = if (packageName.contains("/")) {
+                    runCatching {
+                        pm.getActivityIcon(ComponentName(packageName.substringBefore("/"), packageName.substringAfter("/")))
+                    }.getOrElse { pm.getApplicationIcon(packageName.substringBefore("/")) }
+                } else {
+                    pm.getApplicationIcon(packageName)
+                }
                 val bitmap = drawableToBoundedBitmap(drawable, ICON_SIZE_PX)
                 val img = bitmap.asImageBitmap()
                 iconCache.put(packageName, img)
@@ -69,22 +166,23 @@ class AppRepository(context: Context) {
      */
     fun buildInitialFavoriteSlots(apps: List<InstalledApp>): List<String?> {
         if (apps.isEmpty()) return List(FavoriteSlotsCodec.SLOT_COUNT) { null }
-        val byPkg = apps.associateBy { it.packageName }
+        val byPkg = AppCatalog.index(apps)
         val used = HashSet<String>()
 
         fun pickMatch(exactPkgs: List<String>, keywords: List<String>): String? {
             for (pkg in exactPkgs) {
-                if (byPkg.containsKey(pkg) && used.add(pkg)) return pkg
+                val exact = byPkg[pkg]
+                if (exact != null && used.add(exact.componentKey)) return exact.componentKey
             }
             val found = apps.firstOrNull { app ->
-                !used.contains(app.packageName) && keywords.any { kw ->
+                !used.contains(app.componentKey) && keywords.any { kw ->
                     app.packageName.contains(kw, ignoreCase = true) ||
                         app.label.contains(kw, ignoreCase = true)
                 }
             }
             if (found != null) {
-                used.add(found.packageName)
-                return found.packageName
+                used.add(found.componentKey)
+                return found.componentKey
             }
             return null
         }
@@ -101,11 +199,11 @@ class AppRepository(context: Context) {
                 "com.apple.android.music",
                 "com.joox.music"
             ),
-            listOf("music", "spotify", "joox", "audio", "player", "เพลง")
+            listOf("music", "spotify", "joox", "audio", "player", "เพลง", "ดนตรี")
         )
         slots[2] = pickMatch(
             listOf("com.google.android.dialer", "com.android.dialer", "com.android.phone"),
-            listOf("dialer", "phone", "btphone", "bluetooth", "โทรศัพท์", "โทร")
+            listOf("dialer", "phone", "btphone", "bluetooth", "โทรศัพท์", "โทร", "บลูทูธ")
         )
         slots[3] = pickMatch(
             listOf("com.google.android.apps.messaging", "com.android.mms", "jp.naver.line.android"),
@@ -130,37 +228,92 @@ class AppRepository(context: Context) {
 
         for (i in slots.indices) {
             if (slots[i] == null) {
-                val next = apps.firstOrNull { !used.contains(it.packageName) } ?: break
-                used.add(next.packageName)
-                slots[i] = next.packageName
+                val next = apps.firstOrNull { !used.contains(it.componentKey) } ?: break
+                used.add(next.componentKey)
+                slots[i] = next.componentKey
             }
         }
         return slots
     }
 
-    fun launchApp(packageName: String): Boolean {
-        return try {
-            val intent = pm.getLaunchIntentForPackage(packageName)
-            if (intent != null) {
+    /** Converts legacy package-only preferences to the activity previously shown by older versions. */
+    fun canonicalKey(key: String): String {
+        if (key.contains("/")) return key
+        return legacyApps[key]?.componentKey ?: key
+    }
+
+    private fun explicitIntent(pkg: String, activity: String): Intent {
+        val fullName = if (activity.startsWith(".")) pkg + activity else activity
+        return Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(ComponentName(pkg, fullName))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+    }
+
+    private fun tryLaunch(app: InstalledApp): Boolean {
+        val pkg = app.packageName
+        if (pkg.isBlank()) return false
+        val attempted = HashSet<String>()
+
+        fun start(intent: Intent?): Boolean {
+            if (intent == null) return false
+            val component = intent.component?.flattenToString()
+            if (component != null && !attempted.add(component)) return false
+            return try {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 appContext.startActivity(intent)
                 true
-            } else {
-                Toast.makeText(appContext, "ไม่สามารถเปิดแอปนี้ได้", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
                 false
             }
-        } catch (_: Exception) {
-            Toast.makeText(appContext, "ไม่สามารถเปิดแอปนี้ได้", Toast.LENGTH_SHORT).show()
-            false
+        }
+
+        if (app.activityName.isNotBlank() && start(explicitIntent(pkg, app.activityName))) return true
+
+        val defaultIntent = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()
+        if (start(defaultIntent)) return true
+
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+        val candidates = runCatching { pm.queryIntentActivities(query, 0) }.getOrDefault(emptyList())
+        for (info in candidates) {
+            val activity = info.activityInfo ?: continue
+            if (activity.packageName != pkg || activity.name.isNullOrBlank()) continue
+            if (start(explicitIntent(pkg, activity.name))) return true
+        }
+        return false
+    }
+
+    private fun showLaunchError(label: String) {
+        runCatching {
+            Toast.makeText(appContext, "ไม่สามารถเปิด $label ได้", Toast.LENGTH_SHORT).show()
         }
     }
 
+    fun launchApp(app: InstalledApp): Boolean {
+        if (tryLaunch(app)) return true
+        showLaunchError(app.label.ifBlank { app.packageName })
+        return false
+    }
+
+    private fun appForKey(key: String): InstalledApp {
+        val clean = key.trim()
+        if (!clean.contains("/")) {
+            legacyApps[clean]?.let { return it }
+        }
+        AppCatalog.resolve(cachedApps, clean)?.let { return it }
+        val pkg = clean.substringBefore("/")
+        val activity = if (clean.contains("/")) clean.substringAfter("/") else ""
+        val label = runCatching {
+            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: pkg
+        return InstalledApp(pkg, label, activity)
+    }
+
+    fun launchApp(packageName: String): Boolean = launchApp(appForKey(packageName))
+
     fun launchNavigation(preferredPackage: String?): Boolean {
         if (!preferredPackage.isNullOrBlank()) {
-            val preferredIntent = pm.getLaunchIntentForPackage(preferredPackage)
-            if (preferredIntent != null) {
-                return launchApp(preferredPackage)
-            }
+            if (tryLaunch(appForKey(preferredPackage))) return true
         }
         val defaultNavCandidates = listOf(
             "com.google.android.apps.maps",
@@ -168,10 +321,13 @@ class AppRepository(context: Context) {
             "com.here.app.maps"
         )
         for (pkg in defaultNavCandidates) {
-            if (pm.getLaunchIntentForPackage(pkg) != null) {
-                return launchApp(pkg)
-            }
+            if (tryLaunch(appForKey(pkg))) return true
         }
+        val labeledMaps = cachedApps.firstOrNull {
+            it.label.trim().equals("Maps", ignoreCase = true) || it.label.contains("แผนที่")
+        }
+        if (labeledMaps != null && tryLaunch(labeledMaps)) return true
+
         return try {
             val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -14,7 +14,8 @@ data class LauncherBackupData(
     val nightDimmerPercent: Int = 0,
     val speedAlertLimitKmh: Int = 0,
     val autoCheckUpdates: Boolean = true,
-    val autoDownloadWifi: Boolean = true
+    val autoDownloadWifi: Boolean = true,
+    val preferredYoutubePackage: String? = null
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
@@ -39,7 +40,8 @@ object SettingsBackup {
             nightDimmerPercent = prefs.getNightDimmerPercent(),
             speedAlertLimitKmh = prefs.getSpeedAlertLimitKmh(),
             autoCheckUpdates = prefs.isAutoCheckUpdates(),
-            autoDownloadWifi = prefs.isAutoDownloadWifi()
+            autoDownloadWifi = prefs.isAutoDownloadWifi(),
+            preferredYoutubePackage = prefs.preferredYoutubePackage
         )
 
     fun applyToPrefs(prefs: LauncherPrefs, data: LauncherBackupData) {
@@ -52,6 +54,7 @@ object SettingsBackup {
         prefs.setSpeedAlertLimitKmh(data.speedAlertLimitKmh)
         prefs.setAutoCheckUpdates(data.autoCheckUpdates)
         prefs.setAutoDownloadWifi(data.autoDownloadWifi)
+        prefs.preferredYoutubePackage = data.preferredYoutubePackage
     }
 
     fun encode(data: LauncherBackupData): String {
@@ -84,6 +87,7 @@ object SettingsBackup {
         root.put("speedAlertLimitKmh", data.speedAlertLimitKmh.coerceIn(0, LauncherPrefs.MAX_SPEED_LIMIT_KMH))
         root.put("autoCheckUpdates", data.autoCheckUpdates)
         root.put("autoDownloadWifi", data.autoDownloadWifi)
+        root.put("preferredYoutubePackage", data.preferredYoutubePackage?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         return root.toString(2)
     }
 
@@ -146,7 +150,9 @@ object SettingsBackup {
                 nightDimmerPercent = dimmer,
                 speedAlertLimitKmh = speedLimit,
                 autoCheckUpdates = autoCheck,
-                autoDownloadWifi = autoWifi
+                autoDownloadWifi = autoWifi,
+                preferredYoutubePackage = if (root.isNull("preferredYoutubePackage")) null
+                    else root.optString("preferredYoutubePackage", "").trim().takeIf { it.isNotEmpty() }
             )
         } catch (_: Exception) {
             null

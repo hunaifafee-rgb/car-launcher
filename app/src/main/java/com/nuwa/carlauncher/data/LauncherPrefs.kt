@@ -133,6 +133,14 @@ class LauncherPrefs(context: Context) {
         prefs.edit().putString(KEY_NAV_PACKAGE, packageName).apply()
     }
 
+    var preferredYoutubePackage: String?
+        get() = prefs.getString(KEY_PREFERRED_YOUTUBE, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            val clean = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (clean == null) prefs.edit().remove(KEY_PREFERRED_YOUTUBE).apply()
+            else prefs.edit().putString(KEY_PREFERRED_YOUTUBE, clean).apply()
+        }
+
     fun getHiddenPackages(): Set<String> =
         HiddenPackagesCodec.decode(prefs.getString(KEY_HIDDEN_PACKAGES, null))
 
@@ -243,6 +251,7 @@ class LauncherPrefs(context: Context) {
         private const val KEY_AUTO_PLAY = "auto_play_music"
         private const val KEY_THEME = "theme_mode"
         private const val KEY_NAV_PACKAGE = "nav_package"
+        private const val KEY_PREFERRED_YOUTUBE = "preferred_youtube_package"
         private const val KEY_HIDDEN_PACKAGES = "hidden_packages"
         private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"

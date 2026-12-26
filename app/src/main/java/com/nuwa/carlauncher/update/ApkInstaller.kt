@@ -38,6 +38,8 @@ object ApkInstaller {
         }
     }
 
+    fun launchInstallIntent(context: Context, apk: File): Boolean = install(context, apk)
+
     fun install(context: Context, apk: File): Boolean {
         if (!apk.isFile) return false
         return try {
