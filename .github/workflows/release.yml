@@ -1,0 +1,75 @@
+name: Release
+
+# Adding .github/release-notes/v<version>.md publishes that version, signed with the original key.
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: [".github/release-notes/v*.md"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(sed -n 's/.*versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts)
+          test -n "$name" && test -n "$code"
+          test -f ".github/release-notes/v$name.md"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if gh release view "v$name" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$name is already published"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test
+        if: steps.version.outputs.exists != 'true'
+        run: gradle testSafeDebugUnitTest testFullDebugUnitTest
+
+      - name: Build signed APKs
+        if: steps.version.outputs.exists != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          trap 'rm -rf keystore' EXIT
+          python3 tools/write_keystore.py
+          gradle assembleSafeRelease assembleFullRelease
+
+      - name: Check signature and package
+        if: steps.version.outputs.exists != 'true'
+        run: python3 tools/package_release.py "${{ steps.version.outputs.name }}" "${{ steps.version.outputs.code }}"
+
+      - name: Publish
+        if: steps.version.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.name }}
+        run: |
+          gh release create "v$VERSION" releases/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Car Launcher v$VERSION" --notes-file ".github/release-notes/v$VERSION.md" --latest
