@@ -43,15 +43,17 @@ object SmartShortcuts {
         )
     )
 
-    /** Verified on Google Play: https://play.google.com/store/apps/details?id=by.green.tuber */
-    const val GREENTUBER_PLAY_PACKAGE = "by.green.tuber"
+    /** Pure Tuber, the ad-free YouTube app opened by the home button. */
+    const val PURETUBER_PLAY_PACKAGE = "free.tube.premium.advanced.tuber"
+    private const val GREENTUBER_PACKAGE = "by.green.tuber"
 
-    fun greenTuberPlayStoreMarketUri(): String = "market://details?id=$GREENTUBER_PLAY_PACKAGE"
-    fun greenTuberPlayStoreWebUri(): String = "https://play.google.com/store/apps/details?id=$GREENTUBER_PLAY_PACKAGE"
+    fun pureTuberPlayStoreMarketUri(): String = "market://details?id=$PURETUBER_PLAY_PACKAGE"
+    fun pureTuberPlayStoreWebUri(): String = "https://play.google.com/store/apps/details?id=$PURETUBER_PLAY_PACKAGE"
 
     private val youtubePriorityTiers: List<Pair<List<String>, List<String>>> = listOf(
-        // GreenTuber (Google Play) is the primary ad-free YouTube app
-        listOf(GREENTUBER_PLAY_PACKAGE) to listOf("greentuber", "green tuber"),
+        // Pure Tuber (Google Play) is the primary ad-free YouTube app
+        listOf(PURETUBER_PLAY_PACKAGE, "com.puretuber") to listOf("pure tuber", "puretuber"),
+        listOf(GREENTUBER_PACKAGE) to listOf("greentuber", "green tuber"),
         // True open-source / ad-free clients next
         listOf("org.schabi.newpipe", "org.schabi.newpipe.nightly") to listOf("newpipe"),
         listOf("InfinityLoop1309.NewPipeEnhanced", "InfinityLoop1308.NewPipeEnhanced") to listOf("pipepipe"),
@@ -59,7 +61,6 @@ object SmartShortcuts {
         listOf("app.revanced.android.youtube", "app.rvx.android.youtube") to listOf("revanced", "youtube rvx", "youtube vanced"),
         listOf("com.teamsmart.videomanager.tv", "com.liskovsoft.smarttubetv", "com.liskovsoft.smarttubetv.beta", "org.smarttube.stable", "org.smarttube.beta") to listOf("smarttube"),
         // Other installed video apps: available only as an explicit choice
-        listOf("free.tube.premium.advanced.tuber", "com.puretuber") to listOf("pure tuber", "puretuber"),
         listOf("com.google.android.youtube") to listOf("youtube")
     )
 
@@ -97,15 +98,14 @@ object SmartShortcuts {
         if (isYoutubeMusic(app)) return -1
         val label = app.label.lowercase().trim()
         val pkg = app.packageName.lowercase()
+        if (pkg == GREENTUBER_PACKAGE || label.contains("greentuber") || label.contains("green tuber") || pkg.contains("green.tuber")) return 1
         // PipePipe's package contains "NewPipeEnhanced"; check its identity first.
-        if (pkg == GREENTUBER_PLAY_PACKAGE || label.contains("greentuber") || label.contains("green tuber") || pkg.contains("green.tuber")) return 0
-        // PipePipe's package contains "NewPipeEnhanced"; check its identity first.
-        if (pkg == "infinityloop1309.newpipeenhanced" || pkg == "infinityloop1308.newpipeenhanced" || label.contains("pipepipe") || pkg.contains("pipepipe")) return 2
+        if (pkg == "infinityloop1309.newpipeenhanced" || pkg == "infinityloop1308.newpipeenhanced" || label.contains("pipepipe") || pkg.contains("pipepipe")) return 3
         for ((index, tier) in youtubePriorityTiers.withIndex()) {
             if (tier.first.any { it.equals(pkg, ignoreCase = true) }) {
                 // ReVanced can retain the stock YouTube package name but change its label.
                 if (pkg == "com.google.android.youtube" &&
-                    (label.contains("revanced") || label.contains("vanced") || label.contains("rvx"))) return 4
+                    (label.contains("revanced") || label.contains("vanced") || label.contains("rvx"))) return 5
                 return index
             }
             if (tier.second.any { kw -> label.contains(kw) || pkg.contains(kw.replace(" ", "")) }) return index
@@ -113,23 +113,24 @@ object SmartShortcuts {
         return -1
     }
 
-    fun isGreenTuber(app: InstalledApp): Boolean = youtubeTier(app) == 0
+    fun isPureTuber(app: InstalledApp): Boolean = youtubeTier(app) == 0
 
-    fun isOpenSourceAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 1..5
+    fun isOtherAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 1..6
 
-    /** Apps the Home YouTube button may open automatically (GreenTuber or open-source clients). */
-    fun isAutoLaunchAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 0..5
+    /** Apps the Home YouTube button may open automatically (Pure Tuber or another ad-free client). */
+    fun isAutoLaunchAdFreeYoutube(app: InstalledApp): Boolean = youtubeTier(app) in 0..6
 
     /**
      * Home button resolution. Null means show the selector/installer.
-     * Pure Tuber and stock YouTube open directly only when the user explicitly chose them.
+     * Stock YouTube opens directly only when the user explicitly chose it.
      */
     fun resolvePreferredYoutubeApp(apps: List<InstalledApp>, preferredYoutubePackage: String?): InstalledApp? {
         AppCatalog.resolve(apps, preferredYoutubePackage)?.let { return it }
         val videos = findAllVideoYoutubeApps(apps)
-        // GreenTuber first, then installed open-source ad-free clients.
-        videos.firstOrNull { isGreenTuber(it) }?.let { return it }
-        return videos.firstOrNull { isOpenSourceAdFreeYoutube(it) }
+        // The genuine Pure Tuber package first, so a look-alike name never wins over it.
+        return videos.firstOrNull { it.packageName == PURETUBER_PLAY_PACKAGE }
+            ?: videos.firstOrNull { isPureTuber(it) }
+            ?: videos.firstOrNull { isOtherAdFreeYoutube(it) }
     }
 
     /** Returns all installed YouTube / ad-free YouTube apps ordered by priority. */

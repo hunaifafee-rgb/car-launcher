@@ -93,10 +93,10 @@ class LauncherLogicTest {
         val newPipe = InstalledApp("org.schabi.newpipe", "NewPipe")
         val ytMusic = InstalledApp("com.google.android.apps.youtube.music", "YT Music")
 
-        assertEquals(newPipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, libreTube, pipePipe, newPipe, ytMusic)))
-        assertEquals(pipePipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, libreTube, pipePipe, ytMusic)))
-        assertEquals(libreTube, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, libreTube, ytMusic)))
-        assertEquals(pureTuber, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, pureTuber, ytMusic)))
+        assertEquals(pureTuber, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, libreTube, pipePipe, newPipe, pureTuber, ytMusic)))
+        assertEquals(newPipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, libreTube, pipePipe, newPipe, ytMusic)))
+        assertEquals(pipePipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, libreTube, pipePipe, ytMusic)))
+        assertEquals(libreTube, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, libreTube, ytMusic)))
         assertEquals(yt, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(yt, ytMusic)))
         assertNull(SmartShortcuts.resolveAdFreeYoutubeApp(listOf(ytMusic)))
     }
@@ -105,7 +105,8 @@ class LauncherLogicTest {
     fun smartShortcutsYoutubeLabelFallback() {
         val clonePure = InstalledApp("com.vendor.customvideo", "Pure Tuber Lite")
         val cloneNewPipe = InstalledApp("com.vendor.np", "NewPipe Car")
-        assertEquals(cloneNewPipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(clonePure, cloneNewPipe)))
+        assertEquals(clonePure, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(cloneNewPipe, clonePure)))
+        assertEquals(cloneNewPipe, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(cloneNewPipe)))
         assertEquals(clonePure, SmartShortcuts.resolveAdFreeYoutubeApp(listOf(clonePure)))
     }
 

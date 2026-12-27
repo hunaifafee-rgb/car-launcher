@@ -1148,10 +1148,10 @@ private fun AppDrawerOverlay(
     }
 
     // 100% OPAQUE root backdrop + solid opaque search bar (ZERO bleed-through!)
-    val opaqueBackdrop = if (state.isNightActive) Color(0xFF0E0F14) else Color(0xFF14151B)
-    val opaqueSearchBg = if (state.isNightActive) Color(0xFF25262E) else Color(0xFF25262E)
-    val tileSurface = if (state.isNightActive) Color(0xFF1C1D24) else Color(0xFF1F2028)
-    val pinnedSurface = if (state.isNightActive) Color(0xFF2A2B33) else Color(0xFF2A2B33)
+    val opaqueBackdrop = if (state.isNightActive) SolidColor(Color(0xFF12131F)) else FrostedSheet
+    val opaqueSearchBg = Color(0x24FFFFFF)
+    val tileSurface = Color(0x14FFFFFF)
+    val pinnedSurface = Color(0x29FFFFFF)
     val pillBorder = rememberLiquidGlassBorder(0.18f, 0.04f)
     val columns = if (isCompact) 6 else 7
 
@@ -1242,7 +1242,7 @@ private fun AppDrawerOverlay(
                     Row(
                         modifier = Modifier
                             .height(42.dp)
-                            .background(Color(0xFF33343D))
+                            .background(Color(0x2EFFFFFF))
                             .border(0.75.dp, pillBorder, CircleShape)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1434,7 +1434,7 @@ private fun DrawerPillButton(
     val bg = if (accent) {
         Brush.horizontalGradient(listOf(DashboardColors.Accent, DashboardColors.AccentEnd))
     } else {
-        Brush.horizontalGradient(listOf(Color(0xFF2A2B33), Color(0xFF2A2B33)))
+        Brush.horizontalGradient(listOf(Color(0x1FFFFFFF), Color(0x1FFFFFFF)))
     }
     val border = rememberLiquidGlassBorder(if (accent) 0.28f else 0.16f, 0.04f)
     PressableScale(onClick = onClick, shape = CircleShape) {
@@ -1481,7 +1481,7 @@ private fun FavoriteQuickActionDialog(
             modifier = Modifier
                 .width(380.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF1C1D24))
+                .background(FrostedSheet)
                 .border(0.75.dp, rememberLiquidGlassBorder(0.20f, 0.04f), RoundedCornerShape(24.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1695,7 +1695,7 @@ private fun PermissionsStatusDialog(
             modifier = Modifier
                 .width(460.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF1C1D24))
+                .background(FrostedSheet)
                 .border(0.75.dp, rememberLiquidGlassBorder(0.20f, 0.04f), RoundedCornerShape(24.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1758,7 +1758,7 @@ private fun PermissionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF2A2B33))
+            .background(Color(0x1FFFFFFF))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

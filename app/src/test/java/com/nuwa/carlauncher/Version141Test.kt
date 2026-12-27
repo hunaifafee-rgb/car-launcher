@@ -85,7 +85,7 @@ class Version141Test {
         assertEquals(setOf(eq.componentKey), AppCatalog.toggleHidden(apps, emptySet(), eq.componentKey))
     }
 
-    @Test fun youtubeHomeRequiresExplicitChoiceForPureTuberAndStockYoutube() {
+    @Test fun youtubeHomePrefersPureTuberAndNeverPicksStockYoutube() {
         val pure = InstalledApp("free.tube.premium.advanced.tuber", "Pure Tuber", "Pure.Main")
         val yt = InstalledApp("com.google.android.youtube", "YouTube", "Yt.Main")
         val np = InstalledApp("org.schabi.newpipe", "NewPipe", "Np.Main")
@@ -95,15 +95,16 @@ class Version141Test {
         val music = InstalledApp("com.google.android.apps.youtube.music", "YT Music")
 
         assertNull(SmartShortcuts.resolvePreferredYoutubeApp(emptyList(), null))
-        assertNull(SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure, yt, music), null))
-        assertEquals(np, SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure, yt, pp, np), null))
-        assertEquals(pp, SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure, pp, libre), null))
+        assertNull(SmartShortcuts.resolvePreferredYoutubeApp(listOf(yt, music), null))
+        assertEquals(pure, SmartShortcuts.resolvePreferredYoutubeApp(listOf(yt, pp, np, rv, pure), null))
+        assertEquals(np, SmartShortcuts.resolvePreferredYoutubeApp(listOf(yt, pp, np), null))
+        assertEquals(pp, SmartShortcuts.resolvePreferredYoutubeApp(listOf(pp, libre), null))
         assertEquals(libre, SmartShortcuts.resolvePreferredYoutubeApp(listOf(yt, libre), null))
-        assertEquals(rv, SmartShortcuts.resolvePreferredYoutubeApp(listOf(rv, pure), null))
+        assertEquals(rv, SmartShortcuts.resolvePreferredYoutubeApp(listOf(rv, yt), null))
         assertEquals(pure, SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure, np), pure.componentKey))
         assertEquals(yt, SmartShortcuts.resolvePreferredYoutubeApp(listOf(yt, np), yt.packageName))
-        assertEquals(np, SmartShortcuts.resolvePreferredYoutubeApp(listOf(np, pure), "removed.app/Removed"))
-        assertNull(SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure), "removed.app"))
+        assertEquals(pure, SmartShortcuts.resolvePreferredYoutubeApp(listOf(np, pure), "removed.app/Removed"))
+        assertNull(SmartShortcuts.resolvePreferredYoutubeApp(listOf(yt), "removed.app"))
     }
 
     @Test fun detectsActualHeadUnitLabels() {

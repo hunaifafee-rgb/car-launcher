@@ -2,6 +2,7 @@ package com.nuwa.carlauncher.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -58,10 +59,10 @@ fun YoutubeHero(
     onChoose: () -> Unit
 ) {
     val shape = RoundedCornerShape(30.dp)
-    val tint = remember { Brush.linearGradient(listOf(Color(0xFFFF453A), Color(0xFFD6204E))) }
+    val tint = remember { Brush.linearGradient(listOf(Color(0xE6FF453A), Color(0xB3D6204E))) }
     PressableScale(onClick = onOpen, onLongClick = onChoose, shape = shape, modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(height).background(tint).padding(start = 18.dp, end = 14.dp),
+            modifier = Modifier.fillMaxWidth().height(height).background(tint).border(1.dp, GlassRim, shape).padding(start = 18.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -81,7 +82,7 @@ fun YoutubeHero(
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (app != null) "แตะเพื่อเปิด ${app.label}" else "แตะเพื่อติดตั้ง GreenTuber หรือเลือกแอป",
+                    if (app != null) "แตะเพื่อเปิด ${app.label}" else "แตะเพื่อติดตั้ง Pure Tuber หรือเลือกแอป",
                     color = Color.White.copy(alpha = 0.88f), fontSize = 14.sp, lineHeight = 20.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
@@ -172,7 +173,7 @@ internal fun IosChip(label: String, selected: Boolean, onClick: () -> Unit, modi
     PressableScale(onClick = onClick, shape = CircleShape, modifier = modifier) {
         Box(
             Modifier.fillMaxWidth().height(44.dp)
-                .background(if (selected) Color.White else Color.White.copy(alpha = 0.14f))
+                .background(if (selected) Color.White else Color.White.copy(alpha = 0.11f))
                 .padding(horizontal = 6.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -196,7 +197,7 @@ private fun RoundGlassButton(
     PressableScale(onClick = onClick, shape = CircleShape) {
         Box(
             Modifier.size(size)
-                .background(if (active) Color.White else Color.White.copy(alpha = 0.16f))
+                .background(if (active) Color.White else Color.White.copy(alpha = 0.12f))
                 .semantics { contentDescription = description },
             contentAlignment = Alignment.Center
         ) {
@@ -253,7 +254,7 @@ internal fun IosSlider(
         contentAlignment = Alignment.CenterStart
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            drawRect(Color.White.copy(alpha = 0.16f))
+            drawRect(Color.White.copy(alpha = 0.12f))
             drawRect(Color.White.copy(alpha = 0.42f), size = Size(size.width * current, size.height))
         }
         if (label != null) {

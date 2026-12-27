@@ -54,37 +54,40 @@ fun DashboardBackground(
             modifier = Modifier.fillMaxSize()
         )
         if (isNightActive) {
-            Box(modifier = Modifier.fillMaxSize().background(Color(0x73060914)))
+            Box(modifier = Modifier.fillMaxSize().background(Color(0x99060914)))
         } else {
             // Calms the bright aurora so white text stays readable in daylight.
-            Box(modifier = Modifier.fillMaxSize().background(Color(0x4D060914)))
+            Box(modifier = Modifier.fillMaxSize().background(Color(0x80060914)))
         }
         content()
     }
 }
 
 /**
- * Quiet glass: one translucent fill and one light rim, both cached. No blur, shadow or animation,
- * so a card costs two draw calls on a 2GB head unit.
+ * Clear glass: a light translucent fill that is brighter at the top, and a rim that catches light
+ * at two corners. The wallpaper is already blurred, so it looks frosted with no runtime blur,
+ * shadow or animation: a card costs two draw calls on a 2GB head unit.
  */
 fun Modifier.liquidGlass(
     shape: Shape = RoundedCornerShape(26.dp),
     highlight: Boolean = false,
-    /** Opaque base for sheets, so nothing behind them shows through the text. */
+    /** Opaque frosted base for sheets, so nothing behind them shows through the text. */
     solid: Boolean = false
 ): Modifier = this
     .clip(shape)
-    .background(
-        when {
-            solid -> SheetColor
-            highlight -> Color(0x8A2C2E3C)
-            else -> Color(0x70242632)
-        }
-    )
+    .background(if (solid) FrostedSheet else if (highlight) GlassFillBright else GlassFill)
     .border(1.dp, GlassRim, shape)
 
-private val SheetColor = Color(0xFF1C1D24)
-private val GlassRim = Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x14FFFFFF)))
+private val GlassFill = Brush.verticalGradient(listOf(Color(0x24FFFFFF), Color(0x0FFFFFFF)))
+private val GlassFillBright = Brush.verticalGradient(listOf(Color(0x3DFFFFFF), Color(0x1FFFFFFF)))
+
+/** Looks like the wallpaper seen through thick frosted glass, but is opaque. */
+internal val FrostedSheet = Brush.linearGradient(
+    listOf(Color(0xFF1F3550), Color(0xFF262A4C), Color(0xFF35264A))
+)
+internal val GlassRim = Brush.linearGradient(
+    listOf(Color(0x99FFFFFF), Color(0x1FFFFFFF), Color(0x1FFFFFFF), Color(0x66FFFFFF))
+)
 
 @Composable
 fun GlassCard(

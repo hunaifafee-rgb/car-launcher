@@ -75,7 +75,7 @@ fun CockpitSettingsDialog(
                 .fillMaxWidth(0.76f)
                 .heightIn(max = 540.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF1C1D24))
+                .background(FrostedSheet)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -337,7 +337,7 @@ private fun SettingsSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF2A2B33))
+            .background(Color(0x1FFFFFFF))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -375,7 +375,7 @@ private fun SettingsChoicePill(
     val bg = if (selected) {
         Brush.horizontalGradient(listOf(DashboardColors.Accent, DashboardColors.AccentEnd))
     } else {
-        Brush.horizontalGradient(listOf(Color(0xFF3A3B45), Color(0xFF3A3B45)))
+        Brush.horizontalGradient(listOf(Color(0x2EFFFFFF), Color(0x2EFFFFFF)))
     }
     Box(
         modifier = modifier
@@ -440,7 +440,7 @@ private fun SettingsActionButton(
     val bg = if (primary) {
         Brush.horizontalGradient(listOf(DashboardColors.Accent, DashboardColors.AccentEnd))
     } else {
-        Brush.horizontalGradient(listOf(Color(0xFF3A3B45), Color(0xFF3A3B45)))
+        Brush.horizontalGradient(listOf(Color(0x2EFFFFFF), Color(0x2EFFFFFF)))
     }
     Box(
         modifier = modifier

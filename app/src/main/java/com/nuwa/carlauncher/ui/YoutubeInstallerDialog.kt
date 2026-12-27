@@ -209,7 +209,7 @@ fun YoutubeShortcutDialog(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("YouTube ไม่มีโฆษณา", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "เลือกแอปในเครื่อง หรือติดตั้ง GreenTuber จาก Play Store",
+                        "เลือกแอปในเครื่อง หรือติดตั้ง Pure Tuber จาก Play Store",
                         color = Color.White.copy(alpha = 0.72f), fontSize = 13.sp
                     )
                 }
@@ -230,7 +230,7 @@ fun YoutubeShortcutDialog(
                     Text("แอปในเครื่อง", color = Color(0xCCFFFFFF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     if (installedVideoApps.isEmpty()) {
                         Text(
-                            "ยังไม่พบแอปดู YouTube ในเครื่อง แนะนำให้ติดตั้ง NewPipe ซึ่งใช้ทรัพยากรน้อย",
+                            "ยังไม่พบแอปดู YouTube ในเครื่อง แนะนำให้ติดตั้ง Pure Tuber จาก Play Store",
                             color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp, lineHeight = 19.sp
                         )
                     }
@@ -263,8 +263,8 @@ fun YoutubeShortcutDialog(
                                     Text(
                                         when {
                                             primary -> "แอปหลักของปุ่มหน้าแรก"
-                                            SmartShortcuts.isGreenTuber(app) -> "GreenTuber • แนะนำ"
-                                            SmartShortcuts.isOpenSourceAdFreeYoutube(app) -> "แอปทางเลือกไม่มีโฆษณา"
+                                            SmartShortcuts.isPureTuber(app) -> "Pure Tuber • แนะนำ"
+                                            SmartShortcuts.isOtherAdFreeYoutube(app) -> "แอปทางเลือกไม่มีโฆษณา"
                                             else -> "แอปที่มีอยู่แล้ว • เลือกใช้ได้เอง"
                                         },
                                         color = Color.White.copy(alpha = 0.68f), fontSize = 11.5.sp
@@ -304,10 +304,10 @@ fun YoutubeShortcutDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text("ติดตั้งจาก Play Store", color = Color(0xCCFFFFFF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    GreenTuberPlayCard(
-                        installed = installedVideoApps.firstOrNull { SmartShortcuts.isGreenTuber(it) },
+                    PureTuberPlayCard(
+                        installed = installedVideoApps.firstOrNull { SmartShortcuts.isPureTuber(it) },
                         onLaunchApp = onLaunchApp,
-                        onOpenPlayStore = { openGreenTuberInPlayStore(context) }
+                        onOpenPlayStore = { openPureTuberInPlayStore(context) }
                     )
                     Text("ทางเลือกโอเพนซอร์สจาก GitHub", color = Color(0xCCFFFFFF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 
@@ -316,7 +316,7 @@ fun YoutubeShortcutDialog(
                         Column(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF33343D))
+                                .background(Color(0x2EFFFFFF))
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -402,7 +402,7 @@ fun YoutubeShortcutDialog(
                             Column(
                                 modifier = Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xFF2A2B33))
+                                    .background(Color(0x1FFFFFFF))
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -444,11 +444,11 @@ fun YoutubeShortcutDialog(
     }
 }
 
-/** Opens GreenTuber's Play Store page: market:// first, https fallback when Play Store is missing. */
-internal fun openGreenTuberInPlayStore(context: android.content.Context) {
+/** Opens Pure Tuber's Play Store page: market:// first, https fallback when Play Store is missing. */
+internal fun openPureTuberInPlayStore(context: android.content.Context) {
     val market = android.content.Intent(
         android.content.Intent.ACTION_VIEW,
-        android.net.Uri.parse(SmartShortcuts.greenTuberPlayStoreMarketUri())
+        android.net.Uri.parse(SmartShortcuts.pureTuberPlayStoreMarketUri())
     ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     val opened = try {
         context.startActivity(market)
@@ -459,18 +459,18 @@ internal fun openGreenTuberInPlayStore(context: android.content.Context) {
     if (!opened) {
         val web = android.content.Intent(
             android.content.Intent.ACTION_VIEW,
-            android.net.Uri.parse(SmartShortcuts.greenTuberPlayStoreWebUri())
+            android.net.Uri.parse(SmartShortcuts.pureTuberPlayStoreWebUri())
         ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             context.startActivity(web)
         } catch (_: Exception) {
-            android.widget.Toast.makeText(context, "ไม่พบ Play Store หรือเบราว์เซอร์สำหรับเปิด GreenTuber", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, "ไม่พบ Play Store หรือเบราว์เซอร์สำหรับเปิด Pure Tuber", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }
 
 @Composable
-private fun GreenTuberPlayCard(
+private fun PureTuberPlayCard(
     installed: InstalledApp?,
     onLaunchApp: (String) -> Unit,
     onOpenPlayStore: () -> Unit
@@ -487,13 +487,13 @@ private fun GreenTuberPlayCard(
                 modifier = Modifier
                     .height(40.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF4ADE80), Color(0xFF16A34A)))),
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFF6961), Color(0xFFE5303F)))),
                 contentAlignment = Alignment.Center
             ) {
                 Text("▶", color = Color.White, fontSize = 18.sp, modifier = Modifier.padding(horizontal = 13.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text("GreenTuber (Google Play Store) • แนะนำ", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Pure Tuber (Google Play Store) • แนะนำ", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     if (installed != null) "ติดตั้งแล้ว • แตะเปิดได้ทันที" else "ดู YouTube ไม่มีโฆษณา • ติดตั้งจาก Play Store",
                     color = Color.White.copy(alpha = 0.74f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis

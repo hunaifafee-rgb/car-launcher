@@ -217,7 +217,7 @@ fun UpdateDialog(
             modifier = Modifier
                 .width(500.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF1C1D24))
+                .background(FrostedSheet)
                 .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {}
                 .padding(20.dp),

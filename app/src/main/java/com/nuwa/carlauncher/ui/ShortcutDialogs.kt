@@ -507,7 +507,7 @@ fun DrawerAppActionDialog(
             modifier = Modifier
                 .width(360.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF1C1D24))
+                .background(FrostedSheet)
                 .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {}
                 .padding(20.dp),
@@ -583,7 +583,7 @@ fun DuplicateCleanupDialog(
                 .fillMaxWidth(0.68f)
                 .heightIn(max = 500.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF1C1D24))
+                .background(FrostedSheet)
                 .border(0.75.dp, rememberLiquidGlassBorder(0.20f, 0.04f), RoundedCornerShape(24.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -635,7 +635,7 @@ fun DuplicateCleanupDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF2A2B33))
+                        .background(Color(0x1FFFFFFF))
                         .padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -660,7 +660,7 @@ fun DuplicateCleanupDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (checked) Color(0xFF33343D) else Color(0xFF2A2B33))
+                                .background(if (checked) Color(0x2EFFFFFF) else Color(0x1FFFFFFF))
                                 .clickable {
                                     selected = if (checked) selected - pkg else selected + pkg
                                 }

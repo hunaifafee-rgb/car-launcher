@@ -18,38 +18,38 @@ class Version150Test {
     private val pure = InstalledApp("free.tube.premium.advanced.tuber", "Pure Tuber", "free.tube.premium.advanced.tuber.Main")
     private val stock = InstalledApp("com.google.android.youtube", "YouTube", "com.google.android.youtube.HomeActivity")
 
-    @Test fun greenTuberWinsOverOpenSourceAndStockApps() {
-        val apps = listOf(stock, pure, newpipe, pipepipe, libre, green)
-        val resolved = SmartShortcuts.resolvePreferredYoutubeApp(apps, null)
-        assertEquals(green, resolved)
-        assertTrue(SmartShortcuts.isGreenTuber(green))
-        assertEquals("GreenTuber", SmartShortcuts.findAllVideoYoutubeApps(apps).first().label)
+    @Test fun pureTuberWinsOverEveryOtherApp() {
+        val apps = listOf(stock, green, newpipe, pipepipe, libre, pure)
+        assertEquals(pure, SmartShortcuts.resolvePreferredYoutubeApp(apps, null))
+        assertEquals(pure, SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure, stock), null))
+        assertEquals(pure, SmartShortcuts.findAllVideoYoutubeApps(apps).first())
     }
 
-    @Test fun greenTuberLabelMatchIsRecognized() {
-        assertTrue(SmartShortcuts.isGreenTuber(greenByLabel))
-        assertEquals(greenByLabel, SmartShortcuts.resolvePreferredYoutubeApp(listOf(newpipe, greenByLabel, pure), null))
+    @Test fun genuinePackageWinsOverLookAlikeName() {
+        val clone = InstalledApp("com.example.video", "Pure Tuber", "com.example.video.Home")
+        assertTrue(SmartShortcuts.isPureTuber(clone))
+        assertEquals(pure, SmartShortcuts.resolvePreferredYoutubeApp(listOf(clone, pure), null))
     }
 
-    @Test fun savedPreferenceStillWinsOverGreenTuber() {
+    @Test fun savedPreferenceStillWinsOverPureTuber() {
         val apps = listOf(green, newpipe, pure)
         assertEquals(newpipe, SmartShortcuts.resolvePreferredYoutubeApp(apps, newpipe.componentKey))
-        assertEquals(pure, SmartShortcuts.resolvePreferredYoutubeApp(apps, pure.componentKey))
+        assertEquals(green, SmartShortcuts.resolvePreferredYoutubeApp(apps, green.componentKey))
     }
 
-    @Test fun fallsBackToOpenSourceThenDialogWhenOnlyStockAppsExist() {
-        assertEquals(pipepipe, SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure, pipepipe, stock), null))
+    @Test fun fallsBackToOtherAdFreeAppsButNeverToStockYoutube() {
+        assertEquals(greenByLabel, SmartShortcuts.resolvePreferredYoutubeApp(listOf(newpipe, greenByLabel), null))
+        assertEquals(pipepipe, SmartShortcuts.resolvePreferredYoutubeApp(listOf(pipepipe, stock), null))
         assertEquals(libre, SmartShortcuts.resolvePreferredYoutubeApp(listOf(libre, stock), null))
-        assertNull(SmartShortcuts.resolvePreferredYoutubeApp(listOf(pure, stock), null))
+        assertNull(SmartShortcuts.resolvePreferredYoutubeApp(listOf(stock), null))
         assertNull(SmartShortcuts.resolvePreferredYoutubeApp(emptyList(), null))
     }
 
-    @Test fun playStoreUrisUseVerifiedGreenTuberPackage() {
-        assertEquals("by.green.tuber", SmartShortcuts.GREENTUBER_PLAY_PACKAGE)
-        assertEquals("market://details?id=by.green.tuber", SmartShortcuts.greenTuberPlayStoreMarketUri())
+    @Test fun playStoreUrisUsePureTuberPackage() {
+        assertEquals("market://details?id=free.tube.premium.advanced.tuber", SmartShortcuts.pureTuberPlayStoreMarketUri())
         assertEquals(
-            "https://play.google.com/store/apps/details?id=by.green.tuber",
-            SmartShortcuts.greenTuberPlayStoreWebUri()
+            "https://play.google.com/store/apps/details?id=free.tube.premium.advanced.tuber",
+            SmartShortcuts.pureTuberPlayStoreWebUri()
         )
     }
 

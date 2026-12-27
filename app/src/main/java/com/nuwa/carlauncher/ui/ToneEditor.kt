@@ -43,7 +43,7 @@ internal fun ToneEditor(tone: ToneEqualizerController) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp)
-                .background(Color(0xFF111218), RoundedCornerShape(16.dp))
+                .background(Color(0x40000000), RoundedCornerShape(16.dp))
                 .testTag("tone_graph")
                 .pointerInput(tone) {
                     awaitEachGesture {
