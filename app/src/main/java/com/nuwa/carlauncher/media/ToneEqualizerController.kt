@@ -9,12 +9,19 @@ enum class TonePreset(val labelThai: String) {
     FLAT("ปกติ (Flat)"),
     BASS("เบสแน่น (Bass)"),
     VOCAL("เสียงร้องชัด (Vocal)"),
-    DYNAMIC("ป๊อป/ร็อก (Dynamic)")
+    DYNAMIC("ป๊อป/ร็อก (Dynamic)");
+
+    companion object {
+        fun fromKey(key: String?): TonePreset? = entries.firstOrNull { it.name == key }
+    }
 }
 
 /** Lazy global output equalizer. No service; released when the launcher activity is destroyed. */
 @Suppress("DEPRECATION")
-class ToneEqualizerController {
+class ToneEqualizerController(
+    private val loadPresetKey: () -> String?,
+    private val savePresetKey: (String?) -> Unit
+) {
     private var equalizer: Equalizer? = null
 
     var selectedPreset by mutableStateOf<TonePreset?>(null)
@@ -24,7 +31,34 @@ class ToneEqualizerController {
     var failed by mutableStateOf(false)
         private set
 
+    /** Applies a preset the user picked and remembers it for the next start. */
     fun apply(preset: TonePreset): Boolean {
+        val ok = applyEffect(preset)
+        savePresetKey(if (ok) preset.name else null)
+        return ok
+    }
+
+    /** Re-applies the remembered preset; a failure keeps it saved so the next resume can retry. */
+    fun restoreSaved() {
+        if (selectedPreset != null) return
+        val saved = TonePreset.fromKey(loadPresetKey()) ?: return
+        if (saved == TonePreset.FLAT) {
+            // Flat means "no effect", so there is nothing to create.
+            selectedPreset = saved
+            return
+        }
+        if (!applyEffect(saved)) {
+            statusThai = "ยังใช้โทนเสียงที่บันทึกไว้ไม่ได้ (" + saved.labelThai + ") จะลองใหม่เมื่อกลับมาหน้านี้"
+        }
+    }
+
+    /** The user is switching to the head unit's own EQ: stop ours and do not bring it back later. */
+    fun handOffToExternalEq() {
+        savePresetKey(null)
+        release()
+    }
+
+    private fun applyEffect(preset: TonePreset): Boolean {
         val result = runCatching {
             val eq = equalizer ?: Equalizer(0, 0).also { equalizer = it }
             check(eq.hasControl()) { "Equalizer control unavailable" }
@@ -57,6 +91,7 @@ class ToneEqualizerController {
         return false
     }
 
+    /** Frees the effect but keeps the remembered preset. */
     fun release() {
         releaseEffect()
         selectedPreset = null

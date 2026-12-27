@@ -12,7 +12,9 @@ import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -23,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.nuwa.carlauncher.data.AppRepository
 import com.nuwa.carlauncher.data.DashboardFormatters
@@ -69,7 +73,13 @@ class MainActivity : ComponentActivity() {
     private var usePreloadedUpdate by mutableStateOf(false)
 
     private var hasResumedOnce = false
-    private val toneController = com.nuwa.carlauncher.media.ToneEqualizerController()
+    private val toneController = com.nuwa.carlauncher.media.ToneEqualizerController(
+        loadPresetKey = { prefs.getTonePresetKey() },
+        savePresetKey = { prefs.setTonePresetKey(it) }
+    )
+    private var speedTimeoutJob: Job? = null
+    private var weatherJob: Job? = null
+    private var lastWeatherAttemptMs: Long? = null
     private var autoPlayTriggered = false
     private var timeReceiverRegistered = false
     private var packageReceiverRegistered = false
@@ -215,18 +225,10 @@ class MainActivity : ComponentActivity() {
                             speedKmh = DashboardFormatters.speedMpsToKmh(speedMps),
                             speedText = DashboardFormatters.formatSpeedKmh(speedMps)
                         )
+                        restartSpeedTimeout()
                     }
                 }
-                lifecycleScope.launch {
-                    val weather = weatherService.fetchIfNeeded(
-                        lat = lat,
-                        lon = lon,
-                        isOnline = uiState.networkState.isOnline
-                    )
-                    if (weather != null) {
-                        uiState = uiState.copy(weather = weather)
-                    }
-                }
+                refreshWeather(lat, lon)
             }
         )
 
@@ -269,6 +271,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    uiState.screenBlackout -> setScreenBlackout(false)
                     showWhatsNew -> dismissWhatsNew()
                     showCockpitSettings -> showCockpitSettings = false
                     showDuplicateCleanup -> showDuplicateCleanup = false
@@ -326,6 +329,7 @@ class MainActivity : ComponentActivity() {
                 onSetThemeMode = { mode -> applyThemeMode(mode) },
                 onSetNightDimmer = { pct -> applyNightDimmer(pct) },
                 onToggleNightDimmerQuick = { toggleNightDimmerQuick() },
+                onSetScreenBlackout = { off -> setScreenBlackout(off) },
                 onSetSpeedAlertLimit = { limit ->
                     prefs.setSpeedAlertLimitKmh(limit)
                     uiState = uiState.copy(speedAlertLimitKmh = prefs.getSpeedAlertLimitKmh())
@@ -403,6 +407,7 @@ class MainActivity : ComponentActivity() {
         hasResumedOnce = true
         refreshClockAndTheme()
         syncVolumeState()
+        toneController.restoreSaved()
         val hasLoc = statusManager.hasLocationPermission()
         uiState = uiState.copy(
             hasLocationPermission = hasLoc,
@@ -418,6 +423,18 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         statusManager.stopLocationUpdates()
+        clearSpeed()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setScreenBlackout(false)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Another window (e.g. a reverse-camera or call screen) must never appear at blackout brightness.
+        if (!hasFocus) setScreenBlackout(false)
     }
 
     override fun onDestroy() {
@@ -427,9 +444,58 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        setScreenBlackout(false)
         unregisterReceivers()
         statusManager.stopNetworkMonitor()
         mediaManager.stop()
+    }
+
+    /** Without a fresh GPS speed (tunnel, lost signal) show "—" instead of a frozen number. */
+    private fun restartSpeedTimeout() {
+        speedTimeoutJob?.cancel()
+        speedTimeoutJob = lifecycleScope.launch {
+            delay(SPEED_TIMEOUT_MS)
+            clearSpeed()
+        }
+    }
+
+    private fun clearSpeed() {
+        speedTimeoutJob?.cancel()
+        uiState = uiState.copy(
+            speedKmh = null,
+            speedText = DashboardFormatters.formatSpeedKmh(null)
+        )
+    }
+
+    /** Location fixes arrive every 1.5 s, so allow one request at a time and space out retries. */
+    private fun refreshWeather(lat: Double, lon: Double) {
+        if (!uiState.networkState.isOnline || weatherJob?.isActive == true) return
+        val now = SystemClock.elapsedRealtime()
+        if (lastWeatherAttemptMs?.let { now - it < WEATHER_RETRY_MS } == true) return
+        lastWeatherAttemptMs = now
+        weatherJob = lifecycleScope.launch {
+            val weather = weatherService.fetchIfNeeded(lat = lat, lon = lon, isOnline = true)
+            if (weather != null) uiState = uiState.copy(weather = weather)
+        }
+    }
+
+    private fun setScreenBlackout(off: Boolean) {
+        if (uiState.screenBlackout == off) return
+        uiState = uiState.copy(screenBlackout = off)
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (off) {
+                BLACKOUT_BRIGHTNESS
+            } else {
+                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            }
+        }
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        if (off) {
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            bars.show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     private fun applyThemeMode(mode: LauncherThemeMode) {
@@ -788,5 +854,13 @@ class MainActivity : ComponentActivity() {
             runCatching { unregisterReceiver(packageReceiver) }
             packageReceiverRegistered = false
         }
+    }
+
+    private companion object {
+        const val SPEED_TIMEOUT_MS = 8_000L
+        const val WEATHER_RETRY_MS = 30_000L
+
+        /** Slightly above 0, because some panels stop responding to touch at exactly 0. */
+        const val BLACKOUT_BRIGHTNESS = 0.01f
     }
 }

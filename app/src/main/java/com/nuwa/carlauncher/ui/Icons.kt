@@ -482,6 +482,31 @@ object CarIcons {
         }
     }
 
+    val Power: ImageVector by lazy {
+        icon("Power") {
+            path(fill = SolidColor(Color.White)) {
+                moveTo(13f, 3f)
+                horizontalLineTo(11f)
+                verticalLineTo(13f)
+                horizontalLineTo(13f)
+                verticalLineTo(3f)
+                close()
+                moveTo(17.83f, 5.17f)
+                lineTo(16.41f, 6.59f)
+                curveTo(17.99f, 7.86f, 19f, 9.81f, 19f, 12f)
+                curveTo(19f, 15.87f, 15.87f, 19f, 12f, 19f)
+                curveTo(8.13f, 19f, 5f, 15.87f, 5f, 12f)
+                curveTo(5f, 9.81f, 6.01f, 7.86f, 7.58f, 6.58f)
+                lineTo(6.17f, 5.17f)
+                curveTo(4.23f, 6.82f, 3f, 9.26f, 3f, 12f)
+                curveTo(3f, 16.97f, 7.03f, 21f, 12f, 21f)
+                curveTo(16.97f, 21f, 21f, 16.97f, 21f, 12f)
+                curveTo(21f, 9.26f, 19.77f, 6.82f, 17.83f, 5.17f)
+                close()
+            }
+        }
+    }
+
     val Download: ImageVector by lazy {
         icon("Download") {
             path(fill = SolidColor(Color.White)) {

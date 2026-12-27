@@ -8,6 +8,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +51,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +96,7 @@ data class LauncherUiState(
     val speedAlertLimitKmh: Int = 0,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadWifi: Boolean = true,
+    val screenBlackout: Boolean = false,
     val volumePercent: Int = 50,
     val isMuted: Boolean = false,
     val autoUpdateRelease: RemoteRelease? = null,
@@ -156,6 +161,7 @@ fun LauncherScreen(
     onSetThemeMode: (LauncherThemeMode) -> Unit,
     onSetNightDimmer: (Int) -> Unit,
     onToggleNightDimmerQuick: () -> Unit,
+    onSetScreenBlackout: (Boolean) -> Unit,
     onSetSpeedAlertLimit: (Int) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onToggleAutoDownloadWifi: (Boolean) -> Unit,
@@ -468,6 +474,27 @@ fun LauncherScreen(
                         ) {
                             val pillBorder = rememberLiquidGlassBorder(0.20f, 0.04f)
                             val pillBg = if (state.isNightActive) Color(0xCC1B2038) else Color(0x99282046)
+
+                            // Power icon -> black screen, tap anywhere to wake
+                            PressableScale(
+                                onClick = { onSetScreenBlackout(true) },
+                                shape = CircleShape
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .background(pillBg)
+                                        .border(0.75.dp, pillBorder, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = CarIcons.Power,
+                                        contentDescription = "ดับจอ",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
 
                             // Gear icon -> Cockpit Settings
                             PressableScale(
@@ -798,7 +825,35 @@ fun LauncherScreen(
                 WhatsNewDialog(onDismiss = onDismissWhatsNew)
             }
         }
+
+        if (state.screenBlackout) {
+            BlackoutOverlay(onWake = { onSetScreenBlackout(false) })
+        }
     }
+}
+
+/**
+ * Covers everything in black. Wakes only after the finger lifts, and consumes the whole
+ * gesture, so the waking tap can never reach a button underneath.
+ */
+@Composable
+private fun BlackoutOverlay(onWake: () -> Unit) {
+    val currentOnWake by rememberUpdatedState(onWake)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false).consume()
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                    currentOnWake()
+                }
+            }
+    )
 }
 
 @Composable

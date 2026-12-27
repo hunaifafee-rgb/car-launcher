@@ -429,7 +429,7 @@ fun AudioEqDialog(
                     eqApps.forEach { eqApp ->
                         SquishClickable(
                             onClick = {
-                                toneController.release()
+                                toneController.handOffToExternalEq()
                                 onLaunchApp(eqApp.componentKey)
                             },
                             shape = RoundedCornerShape(18.dp),
@@ -481,7 +481,7 @@ fun AudioEqDialog(
                     SheetButton(
                         text = "แผง EQ ของระบบ",
                         onClick = {
-                            toneController.release()
+                            toneController.handOffToExternalEq()
                             onOpenSystemEq()
                         },
                         modifier = Modifier.weight(1f)

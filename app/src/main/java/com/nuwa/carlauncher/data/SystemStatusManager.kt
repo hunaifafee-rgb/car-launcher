@@ -25,6 +25,9 @@ enum class NetworkState(val labelThai: String, val isOnline: Boolean) {
 }
 
 object DashboardFormatters {
+    /** GPS drifts while parked; anything slower than this is shown as 0. */
+    private const val MIN_DISPLAY_SPEED_KMH = 1.2f
+
     private val THAI_DAYS = arrayOf(
         "วันอาทิตย์",
         "วันจันทร์",
@@ -69,14 +72,12 @@ object DashboardFormatters {
         if (speedMetersPerSec == null || speedMetersPerSec.isNaN() || speedMetersPerSec < 0f) {
             return null
         }
-        return (speedMetersPerSec * 3.6f).roundToInt().coerceAtLeast(0)
+        val kmh = speedMetersPerSec * 3.6f
+        return if (kmh < MIN_DISPLAY_SPEED_KMH) 0 else kmh.roundToInt()
     }
 
     fun formatSpeedKmh(speedMetersPerSec: Float?): String {
-        if (speedMetersPerSec == null || speedMetersPerSec.isNaN() || speedMetersPerSec < 0f) {
-            return "— กม./ชม."
-        }
-        val kmh = (speedMetersPerSec * 3.6f).roundToInt().coerceAtLeast(0)
+        val kmh = speedMpsToKmh(speedMetersPerSec) ?: return "— กม./ชม."
         return "$kmh กม./ชม."
     }
 }
@@ -202,7 +203,8 @@ class SystemStatusManager(
                 locationManager.requestLocationUpdates(
                     LocationManager.GPS_PROVIDER,
                     1500L,
-                    1f,
+                    // 0 m: with a distance filter no fix arrives once the car stops, freezing the last speed.
+                    0f,
                     locationListener,
                     Looper.getMainLooper()
                 )

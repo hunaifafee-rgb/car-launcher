@@ -184,6 +184,12 @@ class LauncherPrefs(context: Context) {
         prefs.edit().putInt(KEY_SPEED_ALERT_LIMIT_KMH, limitKmh.coerceIn(0, MAX_SPEED_LIMIT_KMH)).apply()
     }
 
+    fun getTonePresetKey(): String? = prefs.getString(KEY_TONE_PRESET, null)
+
+    fun setTonePresetKey(key: String?) {
+        prefs.edit().putString(KEY_TONE_PRESET, key).apply()
+    }
+
     fun isAutoCheckUpdates(): Boolean = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
 
     fun setAutoCheckUpdates(enabled: Boolean) {
@@ -256,6 +262,7 @@ class LauncherPrefs(context: Context) {
         private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
         private const val KEY_SPEED_ALERT_LIMIT_KMH = "speed_alert_limit_kmh"
+        private const val KEY_TONE_PRESET = "tone_preset"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_AUTO_DOWNLOAD_WIFI = "auto_download_wifi"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
