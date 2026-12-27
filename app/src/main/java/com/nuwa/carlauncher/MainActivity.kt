@@ -12,6 +12,8 @@ import android.location.Location
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.net.Uri
+import android.os.Build
+import androidx.lifecycle.Lifecycle
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -49,6 +51,9 @@ import com.nuwa.carlauncher.media.SpeedVolumeController
 import com.nuwa.carlauncher.media.ToneEqualizerController
 import com.nuwa.carlauncher.ui.LauncherScreen
 import com.nuwa.carlauncher.ui.LauncherUiState
+import com.nuwa.carlauncher.update.ApkInstaller
+import com.nuwa.carlauncher.update.AutoInstall
+import com.nuwa.carlauncher.update.AutoInstallStep
 import com.nuwa.carlauncher.update.UpdateCheckResult
 import com.nuwa.carlauncher.update.UpdateChecker
 import com.nuwa.carlauncher.update.UpdateClient
@@ -97,6 +102,8 @@ class MainActivity : ComponentActivity() {
     private var lastNonZeroVolume = 5
     private var lastNonZeroDimmer = 35
     private var autoUpdateJob: Job? = null
+    private var updateRetryAtMs = 0L
+    private var stoppedSinceMs: Long? = null
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -242,6 +249,8 @@ class MainActivity : ComponentActivity() {
             onNetworkChanged = { net ->
                 runOnUiThread {
                     uiState = uiState.copy(networkState = net)
+                    // Wi-Fi often connects long after the head unit has started.
+                    if (net.isOnline && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) maybeRunAutoUpdateCheck()
                 }
             },
             onLocationChanged = { location, isLive ->
@@ -323,10 +332,7 @@ class MainActivity : ComponentActivity() {
                 onDismissCockpitSettings = { showCockpitSettings = false },
                 onShowDuplicateCleanup = { showDuplicateCleanup = true },
                 onDismissDuplicateCleanup = { showDuplicateCleanup = false },
-                onShowUpdateDialog = { preload ->
-                    usePreloadedUpdate = preload
-                    showUpdateDialog = true
-                },
+                onShowUpdateDialog = ::openUpdate,
                 onDismissUpdateDialog = { showUpdateDialog = false },
                 usePreloadedUpdate = usePreloadedUpdate,
                 onDismissAutoUpdateBanner = { dismissAutoUpdateBanner() },
@@ -453,8 +459,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Package broadcasts are not received while the launcher is stopped (e.g. during installation).
+        val firstResume = !hasResumedOnce
         if (hasResumedOnce) reloadInstalledApps()
         hasResumedOnce = true
+        stoppedSinceMs = null
         refreshClockAndTheme()
         speedVolume.recover()
         syncVolumeState()
@@ -473,10 +481,16 @@ class MainActivity : ComponentActivity() {
                 delay(DRIVE_TICK_MS)
                 val speed = uiState.speedKmh
                 if (speed == null || speed <= DriveModeTracker.STOPPED_KMH) updateDriveMode(speed)
+                promptUpdateWhenParked(speed)
             }
         }
         mediaManager.refresh()
         maybeRunAutoUpdateCheck()
+        // The home app is restarted by Android after an update, so starting up is the least noticeable moment.
+        if (firstResume) {
+            if (uiState.isDefaultHome) installSilently()
+            promptUpdateWhenParked(null)
+        }
     }
 
     override fun onPause() {
@@ -507,6 +521,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         setScreenBlackout(false)
+        // Updating restarts the app and drops its tone, so with a tone on it waits for the next start.
+        if (!isChangingConfigurations && !toneController.canCompare) installSilently()
         unregisterReceivers()
         statusManager.stopNetworkMonitor()
         mediaManager.stop()
@@ -679,17 +695,21 @@ class MainActivity : ComponentActivity() {
     private fun maybeRunAutoUpdateCheck() {
         if (autoUpdateJob?.isActive == true) return
         val nowMs = System.currentTimeMillis()
-        if (!UpdateChecker.shouldAutoCheck(prefs.isAutoCheckUpdates(), prefs.getLastUpdateCheckMs(), nowMs)) {
-            return
-        }
+        // The banner of a downloaded update is not stored, so ask again after a restart.
+        val readyIsWaiting = prefs.getReadyApkVersionCode() > BuildConfig.VERSION_CODE && uiState.autoUpdateRelease == null &&
+            prefs.getReadyApkVersionCode() != prefs.getDismissedUpdateVersionCode()
+        val lastCheckMs = if (readyIsWaiting) 0L else prefs.getLastUpdateCheckMs()
+        if (!UpdateChecker.shouldAutoCheck(prefs.isAutoCheckUpdates(), lastCheckMs, nowMs)) return
+        if (SystemClock.elapsedRealtime() < updateRetryAtMs) return
         val net = statusManager.readCurrentNetworkState()
         if (!net.isOnline) return
 
-        prefs.setLastUpdateCheckMs(nowMs)
+        updateRetryAtMs = SystemClock.elapsedRealtime() + UPDATE_RETRY_MS
         autoUpdateJob = lifecycleScope.launch {
             try {
                 val flavor = BuildConfig.FLAVOR_CHANNEL
                 val remote = updateClient.checkForUpdate(flavor)
+                prefs.setLastUpdateCheckMs(nowMs)
                 when (UpdateChecker.evaluate(remote, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)) {
                     is UpdateCheckResult.UpToDate -> {
                         withContext(Dispatchers.IO) { updateClient.clearStaleFiles(null) }
@@ -711,7 +731,7 @@ class MainActivity : ComponentActivity() {
                             return@launch
                         }
 
-                        if (prefs.isAutoDownloadWifi() && statusManager.isUnmeteredNetwork()) {
+                        if (prefs.isAutoDownloadWifi() && mayDownload(remote.apk.sizeBytes)) {
                             withContext(Dispatchers.IO) { updateClient.clearStaleFiles(null) }
                             val downloaded: File = updateClient.downloadApk(remote.apk) {}
                             prefs.setReadyApk(remoteCode, downloaded.name)
@@ -723,6 +743,53 @@ class MainActivity : ComponentActivity() {
                 // Silent by design: never spam error Toasts on automatic checks
             }
         }
+    }
+
+    /** A phone hotspot counts as metered, but the launcher itself is only about 2 MB. */
+    private fun mayDownload(sizeBytes: Long): Boolean =
+        statusManager.isUnmeteredNetwork() || sizeBytes in 1..SMALL_UPDATE_BYTES
+
+    private fun readyUpdate(step: AutoInstallStep): File? {
+        val code = prefs.getReadyApkVersionCode()
+        val next = AutoInstall.nextStep(
+            enabled = prefs.isAutoCheckUpdates() && prefs.isAutoDownloadWifi(),
+            canInstall = ApkInstaller.canInstallPackages(this),
+            silentSupported = AutoInstall.silentSupported,
+            currentCode = BuildConfig.VERSION_CODE,
+            readyCode = code,
+            dismissedCode = prefs.getDismissedUpdateVersionCode(),
+            silentTriedCode = prefs.silentInstallTried,
+            promptTriedCode = prefs.promptInstallTried
+        )
+        if (next != step) return null
+        val file = prefs.getReadyApkFileName()?.let { updateClient.cachedApk(it) } ?: return null
+        return file.takeIf { AutoInstall.isUpdateFile(this, it, code) }
+    }
+
+    private fun installSilently() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val file = readyUpdate(AutoInstallStep.SILENT) ?: return
+        prefs.silentInstallTried = prefs.getReadyApkVersionCode()
+        val app = applicationContext
+        lifecycleScope.launch(Dispatchers.IO) { runCatching { AutoInstall.installSilently(app, file) } }
+    }
+
+    private fun promptUpdateWhenParked(speedKmh: Int?) {
+        val now = SystemClock.elapsedRealtime()
+        stoppedSinceMs = if (speedKmh != null && speedKmh <= DriveModeTracker.STOPPED_KMH) stoppedSinceMs ?: now else null
+        val busy = uiState.driveMode || uiState.screenBlackout || showUpdateDialog || showWhatsNew || showCockpitSettings
+        if (busy || (speedKmh ?: 0) > DriveModeTracker.STOPPED_KMH) return
+        if (!AutoInstall.mayPrompt(now, stoppedSinceMs?.let { now - it })) return
+        val file = readyUpdate(AutoInstallStep.PROMPT) ?: return
+        prefs.promptInstallTried = prefs.getReadyApkVersionCode()
+        ApkInstaller.install(this, file)
+    }
+
+    private fun openUpdate(preload: Boolean) {
+        val file = uiState.autoUpdateFile
+        if (preload && file != null && ApkInstaller.canInstallPackages(this) && ApkInstaller.install(this, file)) return
+        usePreloadedUpdate = preload
+        showUpdateDialog = true
     }
 
     private fun dismissAutoUpdateBanner() {
@@ -971,6 +1038,8 @@ class MainActivity : ComponentActivity() {
         const val SPEED_TIMEOUT_MS = 8_000L
         const val WEATHER_RETRY_MS = 30_000L
         const val DRIVE_TICK_MS = 5_000L
+        const val UPDATE_RETRY_MS = 10 * 60_000L
+        const val SMALL_UPDATE_BYTES = 10L * 1024 * 1024
         const val MCU_SETTLE_MS = 300L
         const val SPOT_SAVE_MS = 15_000L
         const val SPOT_SAVE_DISTANCE_M = 5.0

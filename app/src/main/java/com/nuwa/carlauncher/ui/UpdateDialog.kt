@@ -237,7 +237,7 @@ fun UpdateDialog(
 
             when (val s = state) {
                 is UpdateUiState.Idle -> {
-                    InfoText("แตะ \"ตรวจอัปเดต\" เพื่อเช็กเวอร์ชันใหม่จาก GitHub (${BuildConfig.GITHUB_REPO}) แอปจะไม่เช็กเองในเบื้องหลัง")
+                    InfoText("แตะ \"ตรวจอัปเดต\" เพื่อเช็กเวอร์ชันใหม่จาก GitHub (${BuildConfig.GITHUB_REPO})")
                     UpdateButton("ตรวจอัปเดต") { startCheck() }
                 }
                 is UpdateUiState.Checking -> InfoText("กำลังตรวจสอบ...")

@@ -253,12 +253,12 @@ fun CockpitSettingsDialog(
                         onCheckedChange = onToggleAutoCheckUpdates
                     )
                     SettingsSwitchRow(
-                        label = "โหลดไฟล์ APK ล่วงหน้าผ่าน Wi-Fi",
+                        label = "โหลดและติดตั้งอัปเดตให้เอง (ประมาณ 2 MB)",
                         checked = state.autoDownloadWifi,
                         onCheckedChange = onToggleAutoDownloadWifi
                     )
                     Text(
-                        text = "ระบบเช็คและโหลดไฟล์ APK อัตโนมัติได้ แต่ Android บังคับให้แตะยืนยันติดตั้ง 1 ครั้ง (ไม่ต้องรูทเครื่อง)",
+                        text = "Android 12 ขึ้นไป ติดตั้งให้เองได้ ส่วน Android 8–11 จะเปิดหน้ายืนยันให้ตอนจอด แตะ ติดตั้ง 1 ครั้ง",
                         color = DashboardColors.TextMuted,
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp

@@ -237,6 +237,17 @@ class LauncherPrefs(context: Context) {
         prefs.edit().putInt(KEY_DISMISSED_UPDATE_VERSION_CODE, versionCode).apply()
     }
 
+    /** Version whose silent installation was already tried. */
+    var silentInstallTried: Int
+        get() = prefs.getInt(KEY_SILENT_INSTALL_TRIED, 0)
+        // Installing ends this process, so the value must be on disk first.
+        set(value) { prefs.edit().putInt(KEY_SILENT_INSTALL_TRIED, value).commit() }
+
+    /** Version whose confirmation screen was already opened automatically. */
+    var promptInstallTried: Int
+        get() = prefs.getInt(KEY_PROMPT_INSTALL_TRIED, 0)
+        set(value) { prefs.edit().putInt(KEY_PROMPT_INSTALL_TRIED, value).commit() }
+
     fun getReadyApkVersionCode(): Int = prefs.getInt(KEY_READY_APK_VERSION_CODE, 0)
 
     fun getReadyApkFileName(): String? =
@@ -290,6 +301,8 @@ class LauncherPrefs(context: Context) {
         private const val KEY_SPEED_VOLUME_STATE = "speed_volume_state"
         private const val KEY_VOLUME_VIA_MCU = "volume_via_mcu"
         private const val KEY_CAR_SPOT = "car_spot"
+        private const val KEY_SILENT_INSTALL_TRIED = "silent_install_tried"
+        private const val KEY_PROMPT_INSTALL_TRIED = "prompt_install_tried"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_AUTO_DOWNLOAD_WIFI = "auto_download_wifi"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"

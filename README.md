@@ -5,13 +5,13 @@
 - **safe** — ไม่มีบริการอ่านการแจ้งเตือน เหมาะกับเครื่องที่เปิด Google Play Protect Enhanced Fraud Protection
 - **full** — แสดงชื่อเพลง ศิลปิน และปกอัลบั้มผ่าน MediaSession (ต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน)
 
-เวอร์ชันล่าสุด **v1.6.0 (versionCode 8)** เพิ่มโหมดขับ จำที่จอดรถด้วย QR, EQ 13 แบนด์ ปุ่มเสียงผ่านชิปของจอ และเสียงตามความเร็ว ต่อจาก v1.5.0 ที่ปรับหน้าจอเป็น iOS Liquid Glass พื้นหลังออโรร่าและกรอบกระจกใส โดยไม่เบลอขณะใช้งาน และให้ปุ่ม **YouTube ไม่มีโฆษณา** เปิด **GreenTuber** จาก Google Play Store เป็นแอปหลัก พร้อมปุ่มเปิดหน้า GreenTuber ใน Play Store และยังติดตั้ง NewPipe, PipePipe และ LibreTube จาก GitHub ได้ (รายละเอียดครบถ้วนอ่านที่ [README-TH.md](README-TH.md))
+เวอร์ชันล่าสุด **v1.6.1 (versionCode 9)** อัปเดตตัวเองได้ เพิ่มโหมดขับ จำที่จอดรถด้วย QR, EQ 13 แบนด์ ปุ่มเสียงผ่านชิปของจอ และเสียงตามความเร็ว ต่อจาก v1.5.0 ที่ปรับหน้าจอเป็น iOS Liquid Glass พื้นหลังออโรร่าและกรอบกระจกใส โดยไม่เบลอขณะใช้งาน ปุ่ม **YouTube ไม่มีโฆษณา** เปิด **Pure Tuber** จาก Google Play Store เป็นแอปหลัก พร้อมปุ่มเปิดหน้า Pure Tuber ใน Play Store และยังติดตั้ง NewPipe, PipePipe และ LibreTube จาก GitHub ได้ (รายละเอียดครบถ้วนอ่านที่ [README-TH.md](README-TH.md))
 
-**English:** A lightweight minimal launcher for Android car head units (2GB RAM friendly, zero background services, zero real-time blur). Two flavors share the same package id and signing key: **safe** (no notification listener) and **full** (MediaSession metadata). **v1.6.0** adds a drive mode, a parking-spot QR code, a 13-band EQ, MCU volume keys and speed-compensated volume. **v1.5.0** refreshed the home screen and dialogs with an iOS Liquid Glass look over an aurora wallpaper, drawn without runtime blur, and made GreenTuber from Google Play Store the primary ad-free YouTube app, with a Play Store button and the existing GitHub installers for NewPipe, PipePipe, and LibreTube.
+**English:** A lightweight minimal launcher for Android car head units (2GB RAM friendly, zero background services, zero real-time blur). Two flavors share the same package id and signing key: **safe** (no notification listener) and **full** (MediaSession metadata). **v1.6.1** installs its own updates. **v1.6.0** made Pure Tuber the primary ad-free YouTube app and added a drive mode, a parking-spot QR code, a 13-band EQ, MCU volume keys and speed-compensated volume. **v1.5.0** refreshed the home screen and dialogs with an iOS Liquid Glass look over an aurora wallpaper, drawn without runtime blur, with a Play Store button and GitHub installers for NewPipe, PipePipe, and LibreTube.
 
 ## Downloads
 
 - [GitHub Releases (Latest)](https://github.com/hunaifafee-rgb/car-launcher/releases/latest)
-- `CarLauncher-safe-v1.6.0.apk` — Play Protect friendly edition (no notification listener)
-- `CarLauncher-full-v1.6.0.apk` — Full edition with MediaSession track metadata
+- `CarLauncher-safe-v1.6.1.apk` — Play Protect friendly edition (no notification listener)
+- `CarLauncher-full-v1.6.1.apk` — Full edition with MediaSession track metadata
 - `version.json` — In-app updater manifest with SHA-256 checksums

@@ -229,8 +229,8 @@ fun AutoUpdateBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accentBg = if (isPreDownloaded) Color(0x362DD4BF) else Color(0x3CE86F38)
-    val accentText = if (isPreDownloaded) Color(0xFFA7F3D0) else Color(0xFFFFD8B5)
+    val accentBg = if (isPreDownloaded) Color(0x362DD4BF) else Color(0x3C0A84FF)
+    val accentText = if (isPreDownloaded) Color(0xFFA7F3D0) else Color(0xFF7CC4FF)
     val border = rememberLiquidGlassBorder(0.22f, 0.05f)
 
     Row(
