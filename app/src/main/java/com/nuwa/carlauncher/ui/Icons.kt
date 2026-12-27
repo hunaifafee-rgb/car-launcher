@@ -483,6 +483,26 @@ object CarIcons {
         }
     }
 
+    val Grid: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Grid",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.White)) {
+                for (x in listOf(4f, 13.5f)) for (y in listOf(4f, 13.5f)) {
+                    moveTo(x, y)
+                    horizontalLineToRelative(6.5f)
+                    verticalLineToRelative(6.5f)
+                    horizontalLineToRelative(-6.5f)
+                    close()
+                }
+            }
+        }.build()
+    }
+
     val Pin: ImageVector by lazy {
         ImageVector.Builder(
             name = "Pin",

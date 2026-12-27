@@ -24,8 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
@@ -94,13 +92,13 @@ fun WhatsNewDialog(
                 )
                 Box(
                     modifier = Modifier
-                        .background(Color(0x44F57E26), CircleShape)
-                        .border(1.dp, Color(0xFFF5A352), CircleShape)
+                        .background(Color(0x440A84FF), CircleShape)
+                        .border(1.dp, Color(0xFF0A84FF), CircleShape)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = "v${release.versionName}",
-                        color = Color(0xFFFFD3A5),
+                        color = Color(0xFF7CC4FF),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -123,7 +121,7 @@ fun WhatsNewDialog(
                             modifier = Modifier
                                 .padding(top = 6.dp)
                                 .size(7.dp)
-                                .background(Color(0xFFF59A4B), CircleShape)
+                                .background(Color(0xFF0A84FF), CircleShape)
                         )
                         Text(
                             text = bullet,
@@ -144,7 +142,7 @@ fun WhatsNewDialog(
                     onClick = onDismiss,
                     shape = CircleShape,
                     modifier = Modifier
-                        .background(Color(0xFFF58A38), CircleShape)
+                        .background(Color(0xFF0A84FF), CircleShape)
                         .padding(horizontal = 26.dp, vertical = 10.dp)
                 ) {
                     Text(
@@ -278,7 +276,7 @@ fun AudioEqDialog(
                         isMuted -> "ปิดเสียงอยู่"
                         else -> "$volumePct%"
                     },
-                    color = if (isMuted) Color(0xFFFF9E80) else Color(0xFFFFD3A5),
+                    color = if (isMuted) Color(0xFFFF9E80) else Color(0xFF7CC4FF),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -288,7 +286,7 @@ fun AudioEqDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .liquidGlass(shape = RoundedCornerShape(20.dp), topAlpha = 0.42f, bottomAlpha = 0.30f)
+                        .liquidGlass(shape = RoundedCornerShape(20.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -327,15 +325,13 @@ fun AudioEqDialog(
                             }
                         }
 
-                        Slider(
-                            value = currentVolume.toFloat(),
-                            onValueChange = { applyVolume(it.roundToInt()) },
-                            valueRange = 0f..maxVolume.toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFFFFB067),
-                                activeTrackColor = Color(0xFFF58A38),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                            ),
+                        IosSlider(
+                            fraction = currentVolume.toFloat() / maxVolume,
+                            description = "ระดับเสียง",
+                            onChange = {
+                                val target = (it * maxVolume).roundToInt()
+                                if (target != currentVolume) applyVolume(target)
+                            },
                             modifier = Modifier.weight(1f)
                         )
 
@@ -363,7 +359,7 @@ fun AudioEqDialog(
             ) {
                 Text(
                     text = "โทนเสียงสำเร็จรูป",
-                    color = Color(0xFFFFCA8A),
+                    color = Color(0xCCFFFFFF),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -393,7 +389,7 @@ fun AudioEqDialog(
                     } else {
                         "ปรับแต่งเสียง / อีควอไลเซอร์"
                     },
-                    color = Color(0xFFFFCA8A),
+                    color = Color(0xCCFFFFFF),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -408,7 +404,7 @@ fun AudioEqDialog(
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .liquidGlass(shape = RoundedCornerShape(18.dp), topAlpha = 0.48f, bottomAlpha = 0.34f)
+                                .liquidGlass(shape = RoundedCornerShape(18.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
                             Row(
@@ -511,7 +507,7 @@ fun DrawerAppActionDialog(
             modifier = Modifier
                 .width(360.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xF51B1E2E))
+                .background(Color(0xFF1C1D24))
                 .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {}
                 .padding(20.dp),
@@ -587,7 +583,7 @@ fun DuplicateCleanupDialog(
                 .fillMaxWidth(0.68f)
                 .heightIn(max = 500.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF15192B))
+                .background(Color(0xFF1C1D24))
                 .border(0.75.dp, rememberLiquidGlassBorder(0.20f, 0.04f), RoundedCornerShape(24.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -639,7 +635,7 @@ fun DuplicateCleanupDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF1D2238))
+                        .background(Color(0xFF2A2B33))
                         .padding(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -664,7 +660,7 @@ fun DuplicateCleanupDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (checked) Color(0xFF232A45) else Color(0xFF1B2036))
+                                .background(if (checked) Color(0xFF33343D) else Color(0xFF2A2B33))
                                 .clickable {
                                     selected = if (checked) selected - pkg else selected + pkg
                                 }
@@ -678,7 +674,7 @@ fun DuplicateCleanupDialog(
                                     selected = if (isChecked) selected + pkg else selected - pkg
                                 },
                                 colors = CheckboxDefaults.colors(
-                                    checkedColor = DashboardColors.SunsetStart,
+                                    checkedColor = DashboardColors.Accent,
                                     uncheckedColor = Color(0x88FFFFFF),
                                     checkmarkColor = Color.White
                                 )
@@ -738,7 +734,7 @@ fun DuplicateCleanupDialog(
                             .background(
                                 if (enabled) {
                                     Brush.horizontalGradient(
-                                        listOf(DashboardColors.SunsetStart, DashboardColors.SunsetEnd)
+                                        listOf(DashboardColors.Accent, DashboardColors.AccentEnd)
                                     )
                                 } else {
                                     Brush.horizontalGradient(listOf(Color(0x33FFFFFF), Color(0x33FFFFFF)))

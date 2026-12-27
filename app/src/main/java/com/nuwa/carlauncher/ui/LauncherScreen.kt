@@ -192,6 +192,7 @@ fun LauncherScreen(
     onSetNavigationApp: (packageName: String) -> Unit,
     onSetPreferredYoutube: (String?) -> Unit = {},
     onVolumeChanged: () -> Unit = {},
+    onSetVolume: (Float) -> Unit = {},
     carSpot: () -> CarSpot? = { null },
     onOpenDriveMode: () -> Unit = {},
     onExitDriveMode: () -> Unit = {},
@@ -255,9 +256,9 @@ fun LauncherScreen(
                     mediaIconSize = 23.dp,
                     ctaHeight = 52.dp,
                     ctaSp = 16.sp,
-                    favIconSize = 48.dp,
+                    favIconSize = 62.dp,
                     favIconRadius = 16.dp,
-                    favLabelSp = 12.5.sp,
+                    favLabelSp = 13.5.sp,
                     dockHeight = 50.dp,
                     dockLabelSp = 12.sp
                 )
@@ -279,8 +280,8 @@ fun LauncherScreen(
                     mediaIconSize = 26.dp,
                     ctaHeight = 58.dp,
                     ctaSp = 17.5.sp,
-                    favIconSize = 76.dp,
-                    favIconRadius = 18.dp,
+                    favIconSize = 84.dp,
+                    favIconRadius = 20.dp,
                     favLabelSp = 15.sp,
                     dockHeight = 58.dp,
                     dockLabelSp = 13.sp
@@ -322,7 +323,7 @@ fun LauncherScreen(
                 // === LEFT COLUMN (42%): Clock+Weather, Speedometer Arc, Music Card, Sunset-Amber Nav CTA ===
                 Column(
                     modifier = Modifier
-                        .weight(0.42f)
+                        .weight(0.39f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
                 ) {
@@ -421,7 +422,7 @@ fun LauncherScreen(
                     val navShape = CircleShape
                     val navBrush = remember {
                         Brush.horizontalGradient(
-                            colors = listOf(Color(0xFFE86F38), Color(0xFFC94B5F))
+                            colors = listOf(DashboardColors.Accent, DashboardColors.AccentEnd)
                         )
                     }
                     val navBorder = rememberLiquidGlassBorder(0.32f, 0.08f)
@@ -462,115 +463,32 @@ fun LauncherScreen(
                 // === RIGHT COLUMN (58%): Header, Tight Balanced Favorites 4x2, On-Screen Volume + Car Dock ===
                 Column(
                     modifier = Modifier
-                        .weight(0.58f)
+                        .weight(0.61f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
                 ) {
-                    FeaturedMediaActions(
-                        youtubeApp = bestYoutubeApp,
-                        eqApps = eqApps,
-                        isMuted = state.isMuted,
-                        toneLabel = toneController.activeLabel,
-                        isNightActive = state.isNightActive,
-                        isCompact = m.isCompact,
-                        onYoutubeClick = {
-                            if (bestYoutubeApp != null) {
-                                onLaunchApp(bestYoutubeApp.componentKey)
-                            } else {
-                                showYoutubeDialog = true
-                            }
+                    YoutubeHero(
+                        app = bestYoutubeApp,
+                        appRepository = appRepository,
+                        height = if (m.isCompact) 84.dp else 104.dp,
+                        onOpen = {
+                            if (bestYoutubeApp != null) onLaunchApp(bestYoutubeApp.componentKey)
+                            else showYoutubeDialog = true
                         },
-                        onYoutubeLongClick = { showYoutubeDialog = true },
-                        onAudioEqClick = { showAudioEqDialog = true }
+                        onChoose = { showYoutubeDialog = true }
                     )
-
-                    // 1. Minimalist iOS Header Row: แอปโปรด + [Auto-update banner if any] + Gear + ดูทั้งหมด
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "แอปโปรด",
-                            color = Color.White,
-                            fontSize = m.sectionTitleSp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val pillBorder = rememberLiquidGlassBorder(0.20f, 0.04f)
-                            val pillBg = if (state.isNightActive) Color(0xCC1B2038) else Color(0x99282046)
-
-                            // Power icon -> black screen, tap anywhere to wake
-                            PressableScale(
-                                onClick = { onSetScreenBlackout(true) },
-                                shape = CircleShape
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .background(pillBg)
-                                        .border(0.75.dp, pillBorder, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = CarIcons.Power,
-                                        contentDescription = "ดับจอ",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            // Gear icon -> Cockpit Settings
-                            PressableScale(
-                                onClick = onShowCockpitSettings,
-                                shape = CircleShape
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .background(pillBg)
-                                        .border(0.75.dp, pillBorder, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = CarIcons.Settings,
-                                        contentDescription = "ตั้งค่าหน้าจอ",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(19.dp)
-                                    )
-                                }
-                            }
-
-                            // ดูทั้งหมด pill
-                            PressableScale(
-                                onClick = { onSetShowDrawer(true) },
-                                shape = CircleShape
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .height(40.dp)
-                                        .background(pillBg)
-                                        .border(0.75.dp, pillBorder, CircleShape)
-                                        .padding(horizontal = 16.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "ดูทั้งหมด",
-                                        color = Color.White,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    SoundCard(
+                        volumePercent = state.volumePercent,
+                        isMuted = state.isMuted,
+                        volumeViaMcu = state.volumeViaMcu,
+                        tone = toneController,
+                        isCompact = m.isCompact,
+                        onVolumeDown = onVolumeDown,
+                        onVolumeUp = onVolumeUp,
+                        onToggleMute = onVolumeToggleMute,
+                        onSetVolume = onSetVolume,
+                        onOpenEq = { showAudioEqDialog = true }
+                    )
 
                     // Optional Auto-Update Banner (non-intrusive, dismissible)
                     if (state.autoUpdateRelease != null) {
@@ -583,19 +501,10 @@ fun LauncherScreen(
                         )
                     }
 
-                    // 2. Compact, Symmetrically Balanced 4x2 Favorites Card (NO huge empty gap!)
-                    GlassCard(
-                        isNightActive = state.isNightActive,
-                        cornerRadius = m.cardRadius,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
+                    // Favourites sit directly on the wallpaper, like an iOS home screen.
                         Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = m.cardPad, vertical = if (m.isCompact) 12.dp else 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 4.dp else 10.dp)
                         ) {
                             for (row in 0 until 2) {
                                 Row(
@@ -625,31 +534,26 @@ fun LauncherScreen(
                                 }
                             }
                         }
-                    }
-
                 }
             }
 
-            // === Full-width essential controls for head units without physical buttons ===
-            QuickCarDockStrip(
-                volumePercent = state.volumePercent,
-                isMuted = state.isMuted,
-                nightDimmerPercent = state.nightDimmerPercent,
-                zlinkApp = zlinkApp,
-                radioApp = radioApp,
-                avInApp = avInApp,
-                isNightActive = state.isNightActive,
-                dockHeight = m.dockHeight,
-                labelSp = m.dockLabelSp,
-                onVolumeDown = onVolumeDown,
-                onVolumeToggleMute = onVolumeToggleMute,
-                onVolumeUp = onVolumeUp,
-                onToggleNightDimmerQuick = onToggleNightDimmerQuick,
-                onOpenCockpitSettings = onShowCockpitSettings,
-                onAudioEqClick = { showAudioEqDialog = true },
-                onZlinkClick = { onLaunchCarShortcut(zlinkApp, "ZLINK5") },
-                onRadioClick = { onLaunchCarShortcut(radioApp, "วิทยุ") },
-                onAvInClick = { onLaunchCarShortcut(avInApp, "Av In") }
+            HomeDock(
+                height = if (m.isCompact) 60.dp else 68.dp,
+                items = listOf(
+                    DockItem("ZLINK5", CarIcons.PhoneLink, zlinkApp != null) { onLaunchCarShortcut(zlinkApp, "ZLINK5") },
+                    DockItem("วิทยุ", CarIcons.Radio, radioApp != null) { onLaunchCarShortcut(radioApp, "วิทยุ") },
+                    DockItem("Av In", CarIcons.VideoInput, avInApp != null) { onLaunchCarShortcut(avInApp, "Av In") },
+                    DockItem(
+                        if (state.nightDimmerPercent > 0) "หรี่แสง ${state.nightDimmerPercent}%" else "หรี่แสง",
+                        CarIcons.VisibilityOff,
+                        active = state.nightDimmerPercent > 0,
+                        onLongClick = onShowCockpitSettings,
+                        onClick = onToggleNightDimmerQuick
+                    ),
+                    DockItem("ดับจอ", CarIcons.Power) { onSetScreenBlackout(true) },
+                    DockItem("ตั้งค่า", CarIcons.Settings, onClick = onShowCockpitSettings),
+                    DockItem("แอปทั้งหมด", CarIcons.Grid) { onSetShowDrawer(true) }
+                )
             )
             }
             }
@@ -1053,9 +957,9 @@ private fun MediaCircleButton(
 ) {
     val bgBrush = remember(primary) {
         if (primary) {
-            Brush.linearGradient(listOf(DashboardColors.SunsetStart, DashboardColors.SunsetEnd))
+            Brush.linearGradient(listOf(Color.White, Color.White))
         } else {
-            Brush.verticalGradient(listOf(Color(0x28FFFFFF), Color(0x14FFFFFF)))
+            Brush.verticalGradient(listOf(Color(0x28FFFFFF), Color(0x28FFFFFF)))
         }
     }
     val border = rememberLiquidGlassBorder(if (primary) 0.30f else 0.16f, 0.04f)
@@ -1073,7 +977,7 @@ private fun MediaCircleButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = Color.White,
+                tint = if (primary) Color(0xFF111318) else Color.White,
                 modifier = Modifier.size(iconSize)
             )
         }
@@ -1094,14 +998,6 @@ private fun FavoriteSlotTile(
     modifier: Modifier = Modifier
 ) {
     val tileShape = RoundedCornerShape(20.dp)
-    val tileFill = remember(isNightActive, app != null) {
-        if (isNightActive) {
-            if (app != null) Color(0x66222845) else Color(0x331B2038)
-        } else {
-            if (app != null) Color(0x4CFFFFFF) else Color(0x22FFFFFF)
-        }
-    }
-
     PressableScale(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -1111,11 +1007,6 @@ private fun FavoriteSlotTile(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .liquidGlass(
-                    shape = tileShape,
-                    topAlpha = if (app != null) 0.40f else 0.22f,
-                    bottomAlpha = if (app != null) 0.28f else 0.14f
-                )
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)
@@ -1181,7 +1072,7 @@ private fun AppIconBitmap(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(cornerRadius))
-            .background(Color(0x1EFFFFFF)),
+            .background(if (iconBitmap == null) Color(0x1EFFFFFF) else Color.Transparent),
         contentAlignment = Alignment.Center
     ) {
         val bmp = iconBitmap
@@ -1190,9 +1081,7 @@ private fun AppIconBitmap(
                 bitmap = bmp,
                 contentDescription = label,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(4.dp)
+                modifier = Modifier.fillMaxSize()
             )
         } else {
             Text(
@@ -1259,10 +1148,10 @@ private fun AppDrawerOverlay(
     }
 
     // 100% OPAQUE root backdrop + solid opaque search bar (ZERO bleed-through!)
-    val opaqueBackdrop = if (state.isNightActive) Color(0xFF0A0D18) else Color(0xFF131026)
-    val opaqueSearchBg = if (state.isNightActive) Color(0xFF1A1F33) else Color(0xFF221C3A)
-    val tileSurface = if (state.isNightActive) Color(0xFF161B2E) else Color(0xFF1F1936)
-    val pinnedSurface = if (state.isNightActive) Color(0xFF1F2642) else Color(0xFF2B224B)
+    val opaqueBackdrop = if (state.isNightActive) Color(0xFF0E0F14) else Color(0xFF14151B)
+    val opaqueSearchBg = if (state.isNightActive) Color(0xFF25262E) else Color(0xFF25262E)
+    val tileSurface = if (state.isNightActive) Color(0xFF1C1D24) else Color(0xFF1F2028)
+    val pinnedSurface = if (state.isNightActive) Color(0xFF2A2B33) else Color(0xFF2A2B33)
     val pillBorder = rememberLiquidGlassBorder(0.18f, 0.04f)
     val columns = if (isCompact) 6 else 7
 
@@ -1325,7 +1214,7 @@ private fun AppDrawerOverlay(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Normal
                             ),
-                            cursorBrush = SolidColor(DashboardColors.SunsetStart),
+                            cursorBrush = SolidColor(DashboardColors.Accent),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -1353,7 +1242,7 @@ private fun AppDrawerOverlay(
                     Row(
                         modifier = Modifier
                             .height(42.dp)
-                            .background(Color(0xFF232944))
+                            .background(Color(0xFF33343D))
                             .border(0.75.dp, pillBorder, CircleShape)
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1543,9 +1432,9 @@ private fun DrawerPillButton(
     onClick: () -> Unit
 ) {
     val bg = if (accent) {
-        Brush.horizontalGradient(listOf(Color(0x55E86F38), Color(0x55C94B5F)))
+        Brush.horizontalGradient(listOf(DashboardColors.Accent, DashboardColors.AccentEnd))
     } else {
-        Brush.horizontalGradient(listOf(Color(0xFF1C223A), Color(0xFF1C223A)))
+        Brush.horizontalGradient(listOf(Color(0xFF2A2B33), Color(0xFF2A2B33)))
     }
     val border = rememberLiquidGlassBorder(if (accent) 0.28f else 0.16f, 0.04f)
     PressableScale(onClick = onClick, shape = CircleShape) {
@@ -1592,7 +1481,7 @@ private fun FavoriteQuickActionDialog(
             modifier = Modifier
                 .width(380.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF15192B))
+                .background(Color(0xFF1C1D24))
                 .border(0.75.dp, rememberLiquidGlassBorder(0.20f, 0.04f), RoundedCornerShape(24.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1738,7 +1627,7 @@ private fun AppPickerDialog(
                     onValueChange = { query = it },
                     singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
-                    cursorBrush = SolidColor(DashboardColors.SunsetStart),
+                    cursorBrush = SolidColor(DashboardColors.Accent),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1806,7 +1695,7 @@ private fun PermissionsStatusDialog(
             modifier = Modifier
                 .width(460.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF15192B))
+                .background(Color(0xFF1C1D24))
                 .border(0.75.dp, rememberLiquidGlassBorder(0.20f, 0.04f), RoundedCornerShape(24.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -1869,7 +1758,7 @@ private fun PermissionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF1D2238))
+            .background(Color(0xFF2A2B33))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -1887,7 +1776,7 @@ private fun PermissionRow(
             modifier = Modifier
                 .height(34.dp)
                 .clip(CircleShape)
-                .background(if (granted) Color(0x22FFFFFF) else DashboardColors.SunsetStart)
+                .background(if (granted) Color(0x22FFFFFF) else DashboardColors.Accent)
                 .clickable(onClick = onAction)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center

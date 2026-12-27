@@ -44,7 +44,7 @@ fun DashboardBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    // Pre-rendered 1280x800 aurora wallpaper: one static bitmap draw, zero runtime blur.
+    // Small pre-blurred wallpaper: soft like iOS, and a fraction of the memory of a full-size image.
     val aurora = ImageBitmap.imageResource(R.drawable.bg_liquid_aurora)
     Box(modifier = modifier) {
         Image(
@@ -64,109 +64,28 @@ fun DashboardBackground(
 }
 
 /**
- * iOS Liquid Glass surface, cached with drawWithCache only.
- * No Modifier.blur(), no RenderEffect, no animated shimmer, no drop shadows.
- * Translucent dark-indigo fill with vertical sheen, 1.2dp multi-stop specular rim
- * (bright on the top-left and bottom-right corners), and a thin inner top reflection.
+ * Quiet glass: one translucent fill and one light rim, both cached. No blur, shadow or animation,
+ * so a card costs two draw calls on a 2GB head unit.
  */
 fun Modifier.liquidGlass(
     shape: Shape = RoundedCornerShape(26.dp),
-    tint: Color = Color(0xFF161C34),
-    topAlpha: Float = 0.46f,
-    bottomAlpha: Float = 0.32f,
-    borderWidth: Dp = 1.2.dp,
     highlight: Boolean = false,
-    /** Opaque base for dialogs, so nothing behind them shows through the text. */
+    /** Opaque base for sheets, so nothing behind them shows through the text. */
     solid: Boolean = false
 ): Modifier = this
     .clip(shape)
-    .drawWithCache {
-        val w = size.width
-        val h = size.height
-        val boost = if (highlight) 0.08f else 0f
-        val fill = Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.10f + boost),
-                tint.copy(alpha = (topAlpha + boost).coerceAtMost(0.92f)),
-                Color(0xFF1E2542).copy(alpha = (bottomAlpha + boost).coerceAtMost(0.92f))
-            )
-        )
-        val sheen = Brush.verticalGradient(
-            colors = listOf(Color.White.copy(alpha = 0.12f), Color.Transparent),
-            startY = 0f,
-            endY = h * 0.45f
-        )
-        val rim = Brush.linearGradient(
-            colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = 0.78f),
-                0.22f to Color(0xFFDCEBFF).copy(alpha = 0.30f),
-                0.50f to Color.White.copy(alpha = 0.10f),
-                0.78f to Color(0xFFDCEBFF).copy(alpha = 0.26f),
-                1.0f to Color.White.copy(alpha = 0.62f)
-            ),
-            start = Offset.Zero,
-            end = Offset(w, h)
-        )
-        val topReflection = Brush.horizontalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.05f),
-                Color.White.copy(alpha = 0.55f),
-                Color.White.copy(alpha = 0.08f)
-            ),
-            startX = w * 0.06f,
-            endX = w * 0.94f
-        )
-        val cornerGlint = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-            center = Offset(w * 0.08f, h * 0.06f),
-            radius = (maxOf(w, h) * 0.35f).coerceAtLeast(1f)
-        )
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val stroke = Stroke(width = borderWidth.toPx())
-        val inset = borderWidth.toPx() * 1.6f
-        onDrawWithContent {
-            if (solid) drawRect(color = Color(0xFF141A30))
-            drawRect(brush = fill)
-            drawRect(brush = sheen)
-            drawRect(brush = cornerGlint)
-            drawContent()
-            val half = stroke.width / 2f
-            when (outline) {
-                is Outline.Rounded -> {
-                    val rr = outline.roundRect
-                    drawRoundRect(
-                        brush = rim,
-                        topLeft = Offset(rr.left + half, rr.top + half),
-                        size = androidx.compose.ui.geometry.Size(rr.width - stroke.width, rr.height - stroke.width),
-                        cornerRadius = CornerRadius(
-                            (rr.topLeftCornerRadius.x - half).coerceAtLeast(0f),
-                            (rr.topLeftCornerRadius.y - half).coerceAtLeast(0f)
-                        ),
-                        style = stroke
-                    )
-                }
-                is Outline.Rectangle -> drawRect(
-                    brush = rim,
-                    topLeft = Offset(half, half),
-                    size = androidx.compose.ui.geometry.Size(size.width - stroke.width, size.height - stroke.width),
-                    style = stroke
-                )
-                is Outline.Generic -> drawPath(path = outline.path, brush = rim, style = stroke)
-            }
-            drawLine(
-                brush = topReflection,
-                start = Offset(w * 0.08f, inset),
-                end = Offset(w * 0.92f, inset),
-                strokeWidth = 1.dp.toPx()
-            )
+    .background(
+        when {
+            solid -> SheetColor
+            highlight -> Color(0x8A2C2E3C)
+            else -> Color(0x70242632)
         }
-    }
+    )
+    .border(1.dp, GlassRim, shape)
 
-/**
- * Faux iOS Liquid Glass card (zero blur cost):
- * Smooth squircle radius (26dp default), multi-stop vertical frosted dark gradient,
- * and a delicate 0.75dp top-lit specular border gradient (0.18f top -> 0.04f bottom).
- */
+private val SheetColor = Color(0xFF1C1D24)
+private val GlassRim = Brush.verticalGradient(listOf(Color(0x4DFFFFFF), Color(0x14FFFFFF)))
+
 @Composable
 fun GlassCard(
     isNightActive: Boolean,
@@ -179,8 +98,6 @@ fun GlassCard(
     Box(
         modifier = modifier.liquidGlass(
             shape = shape,
-            topAlpha = if (isNightActive) 0.64f else 0.62f,
-            bottomAlpha = 0.54f,
             highlight = highlight
         ),
         content = content
@@ -238,9 +155,9 @@ object DashboardColors {
     val TextPrimary = Color.White
     val TextSecondary = Color(0xE6FFFFFF)
     val TextMuted = Color(0xC4FFFFFF)
-    val SunsetStart = Color(0xFFE86F38)
-    val SunsetEnd = Color(0xFFC94B5F)
-    val AccentGold = Color(0xFFF4C15D)
+    val Accent = Color(0xFF0A84FF)
+    val AccentEnd = Color(0xFF0A6EE8)
+    val AccentGold = Color(0xFFFFD60A)
     val WarningCoral = Color(0xFFFF5D5D)
     val OnlineGreen = Color(0xFF4ADE80)
     val OfflineMuted = Color(0x88FFFFFF)

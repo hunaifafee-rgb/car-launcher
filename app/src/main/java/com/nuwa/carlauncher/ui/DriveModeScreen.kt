@@ -138,8 +138,8 @@ private fun DriveButton(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    if (primary) Brush.horizontalGradient(listOf(DashboardColors.SunsetStart, DashboardColors.SunsetEnd))
-                    else SolidColor(Color(0xFF242C4A))
+                    if (primary) Brush.horizontalGradient(listOf(DashboardColors.Accent, DashboardColors.AccentEnd))
+                    else SolidColor(Color(0xFF24252D))
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)

@@ -217,7 +217,7 @@ fun UpdateDialog(
             modifier = Modifier
                 .width(500.dp)
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xFF171C2A))
+                .background(Color(0xFF1C1D24))
                 .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
                 .clickable(enabled = false) {}
                 .padding(20.dp),
@@ -256,14 +256,14 @@ fun UpdateDialog(
                         LinearProgressIndicator(
                             progress = { p.percent / 100f },
                             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                            color = Color(0xFFF5A352),
+                            color = Color(0xFF0A84FF),
                             trackColor = Color.White.copy(alpha = 0.15f)
                         )
                         InfoText("${p.percent}%  ·  ${UpdateChecker.formatMb(p.downloadedBytes)} / ${UpdateChecker.formatMb(p.totalBytes)}")
                     } else {
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                            color = Color(0xFFF5A352),
+                            color = Color(0xFF0A84FF),
                             trackColor = Color.White.copy(alpha = 0.15f)
                         )
                         InfoText("ดาวน์โหลดแล้ว ${UpdateChecker.formatMb(p.downloadedBytes)}")
@@ -315,7 +315,7 @@ fun UpdateDialog(
 private fun ReleaseSummary(release: RemoteRelease) {
     Text(
         text = "พบเวอร์ชันใหม่ v${release.versionName}",
-        color = Color(0xFFFFC58A),
+        color = Color(0xFF7CC4FF),
         fontSize = 16.sp,
         fontWeight = FontWeight.SemiBold
     )

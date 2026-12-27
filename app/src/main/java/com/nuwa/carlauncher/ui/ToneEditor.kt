@@ -4,25 +4,28 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,7 +43,7 @@ internal fun ToneEditor(tone: ToneEqualizerController) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp)
-                .background(Color(0xFF0D1224), RoundedCornerShape(16.dp))
+                .background(Color(0xFF111218), RoundedCornerShape(16.dp))
                 .testTag("tone_graph")
                 .pointerInput(tone) {
                     awaitEachGesture {
@@ -81,7 +84,7 @@ internal fun ToneEditor(tone: ToneEqualizerController) {
                 val cx = slot * (i + 0.5f)
                 val y = mid - db / ToneCurve.MAX_DB * mid
                 drawRoundRect(
-                    color = Color(0xFFF58A38),
+                    color = Color(0xFF0A84FF),
                     topLeft = Offset(cx - barW / 2f, minOf(mid, y)),
                     size = Size(barW, abs(mid - y)),
                     cornerRadius = CornerRadius(4.dp.toPx())
@@ -100,19 +103,28 @@ internal fun ToneEditor(tone: ToneEqualizerController) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("เพิ่มเบส", color = Color.White, fontSize = 14.sp)
-            Slider(
-                value = tone.curve.bassPercent.toFloat(),
-                onValueChange = { tone.setBass(it.roundToInt()) },
-                onValueChangeFinished = { tone.commit() },
-                valueRange = 0f..100f,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color(0xFFFFB067),
-                    activeTrackColor = Color(0xFFF58A38),
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                ),
+            IosSlider(
+                fraction = tone.curve.bassPercent / 100f,
+                description = "เพิ่มเบส",
+                label = "${tone.curve.bassPercent}%",
+                onChange = { tone.setBass((it * 100).roundToInt()) },
+                onFinished = { tone.commit() },
                 modifier = Modifier.weight(1f)
             )
-            Text("${tone.curve.bassPercent}%", color = Color.White, fontSize = 14.sp, modifier = Modifier.width(44.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = if (tone.canCompare) 0.20f else 0.07f))
+                    .pointerInput(tone) {
+                        detectTapGestures(onPress = {
+                            tone.compareOriginal(true)
+                            try { tryAwaitRelease() } finally { tone.compareOriginal(false) }
+                        })
+                    }
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+            ) {
+                Text("กดค้างฟังเสียงเดิม", color = Color.White.copy(alpha = if (tone.canCompare) 1f else 0.45f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (slot in 0 until ToneEqualizerController.SLOT_COUNT) {

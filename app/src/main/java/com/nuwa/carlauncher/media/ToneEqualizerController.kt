@@ -13,11 +13,11 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-enum class TonePreset(val labelThai: String) {
-    FLAT("ปกติ (Flat)"),
-    BASS("เบสแน่น (Bass)"),
-    VOCAL("เสียงร้องชัด (Vocal)"),
-    DYNAMIC("ป๊อป/ร็อก (Dynamic)");
+enum class TonePreset(val labelThai: String, val shortLabel: String) {
+    FLAT("ปกติ (Flat)", "ปกติ"),
+    BASS("เบสแน่น (Bass)", "เบสแน่น"),
+    VOCAL("เสียงร้องชัด (Vocal)", "เสียงร้อง"),
+    DYNAMIC("ป๊อป/ร็อก (Dynamic)", "ป๊อป/ร็อก");
 
     companion object {
         fun fromKey(key: String?): TonePreset? = entries.firstOrNull { it.name == key }
@@ -92,7 +92,7 @@ private interface ToneEngine {
 /** Global output equalizer. No service; released when the launcher activity is destroyed. */
 class ToneEqualizerController(private val store: ToneStore) {
     private var engine: ToneEngine? = null
-    private var active = false
+    private var active by mutableStateOf(false)
 
     var selectedPreset by mutableStateOf<TonePreset?>(null)
         private set
@@ -153,6 +153,13 @@ class ToneEqualizerController(private val store: ToneStore) {
         // After a failure only a finished gesture retries, not every movement.
         if (!failed) applyToEngine()
     }
+
+    /** Plays the untouched sound while held, so the driver can hear that the tone really works. */
+    fun compareOriginal(on: Boolean) {
+        runCatching { engine?.apply(if (on) ToneCurve.FLAT else curve) }
+    }
+
+    val canCompare: Boolean get() = active && !failed && !curve.isFlat
 
     /** Applies the current curve and remembers it for the next start. */
     fun commit(): Boolean {

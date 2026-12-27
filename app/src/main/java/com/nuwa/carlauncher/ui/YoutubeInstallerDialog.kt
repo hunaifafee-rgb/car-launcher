@@ -66,23 +66,29 @@ internal fun SheetButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = Color(0xFFFFB56B),
+    accent: Color = Color(0xFFFFFFFF),
     enabled: Boolean = true,
     selected: Boolean = false
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = CircleShape
     Box(
         modifier = modifier
             .clip(shape)
-            .background(if (selected) accent.copy(alpha = 0.30f) else accent.copy(alpha = if (enabled) 0.14f else 0.05f))
-            .border(0.75.dp, accent.copy(alpha = if (selected) 0.85f else 0.30f), shape)
+            .background(
+                when {
+                    !enabled -> Color.White.copy(alpha = 0.05f)
+                    selected -> Color.White
+                    accent == Color.White -> Color.White.copy(alpha = 0.14f)
+                    else -> accent
+                }
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            color = if (enabled) Color.White else Color.White.copy(alpha = 0.4f),
+            color = if (selected) Color(0xFF111318) else if (enabled) Color.White else Color.White.copy(alpha = 0.4f),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
@@ -221,7 +227,7 @@ fun YoutubeShortcutDialog(
                     modifier = Modifier.weight(0.43f).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("แอปในเครื่อง", color = Color(0xFFFFB4A8), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("แอปในเครื่อง", color = Color(0xCCFFFFFF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     if (installedVideoApps.isEmpty()) {
                         Text(
                             "ยังไม่พบแอปดู YouTube ในเครื่อง แนะนำให้ติดตั้ง NewPipe ซึ่งใช้ทรัพยากรน้อย",
@@ -235,8 +241,6 @@ fun YoutubeShortcutDialog(
                                 .fillMaxWidth()
                                 .liquidGlass(
                                     shape = RoundedCornerShape(20.dp),
-                                    topAlpha = if (primary) 0.62f else 0.46f,
-                                    bottomAlpha = if (primary) 0.50f else 0.32f,
                                     highlight = primary
                                 )
                                 .padding(12.dp),
@@ -272,7 +276,7 @@ fun YoutubeShortcutDialog(
                                     "เปิดแอป",
                                     onClick = { onLaunchApp(app.componentKey) },
                                     modifier = Modifier.weight(0.8f),
-                                    accent = Color(0xFFFF8A78)
+                                    accent = Color(0xFF0A84FF)
                                 )
                                 val explicitlyPreferred = preferredYoutubePackage != null &&
                                     (preferredYoutubePackage == app.componentKey || preferredYoutubePackage == app.packageName)
@@ -299,20 +303,20 @@ fun YoutubeShortcutDialog(
                     modifier = Modifier.weight(0.57f).fillMaxHeight().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("ติดตั้งจาก Play Store", color = Color(0xFFFFCA8A), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("ติดตั้งจาก Play Store", color = Color(0xCCFFFFFF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     GreenTuberPlayCard(
                         installed = installedVideoApps.firstOrNull { SmartShortcuts.isGreenTuber(it) },
                         onLaunchApp = onLaunchApp,
                         onOpenPlayStore = { openGreenTuberInPlayStore(context) }
                     )
-                    Text("ทางเลือกโอเพนซอร์สจาก GitHub", color = Color(0xFFFFCA8A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("ทางเลือกโอเพนซอร์สจาก GitHub", color = Color(0xCCFFFFFF), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 
                     val current = download
                     if (current !is ExternalDownloadState.Idle) {
                         Column(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xFF302A40))
+                                .background(Color(0xFF33343D))
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -333,13 +337,13 @@ fun YoutubeShortcutDialog(
                                         LinearProgressIndicator(
                                             progress = { p.percent / 100f },
                                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                            color = Color(0xFFFF8A78),
+                                            color = Color(0xFF0A84FF),
                                             trackColor = Color.White.copy(alpha = 0.12f)
                                         )
                                     } else {
                                         LinearProgressIndicator(
                                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                            color = Color(0xFFFF8A78),
+                                            color = Color(0xFF0A84FF),
                                             trackColor = Color.White.copy(alpha = 0.12f)
                                         )
                                     }
@@ -378,7 +382,7 @@ fun YoutubeShortcutDialog(
                                     }
                                 }
                                 is ExternalDownloadState.Failed -> {
-                                    Text(current.message, color = Color(0xFFFFB4A8), fontSize = 13.sp, lineHeight = 19.sp)
+                                    Text(current.message, color = Color(0xCCFFFFFF), fontSize = 13.sp, lineHeight = 19.sp)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         SheetButton("ลองใหม่", onClick = { startDownload(current.app) })
                                         SheetButton("เปิดหน้าเว็บ", onClick = {
@@ -398,7 +402,7 @@ fun YoutubeShortcutDialog(
                             Column(
                                 modifier = Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xFF25283C))
+                                    .background(Color(0xFF2A2B33))
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
@@ -415,7 +419,7 @@ fun YoutubeShortcutDialog(
                                         if (installed != null) "ติดตั้ง / อัปเดตจาก GitHub" else "ติดตั้งจาก GitHub",
                                         onClick = { startDownload(external) },
                                         modifier = Modifier.weight(1.5f),
-                                        accent = Color(0xFFFF8A78),
+                                        accent = Color(0xFF0A84FF),
                                         enabled = !busy,
                                         selected = installed == null
                                     )
@@ -474,7 +478,7 @@ private fun GreenTuberPlayCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .liquidGlass(shape = RoundedCornerShape(20.dp), topAlpha = 0.56f, bottomAlpha = 0.40f, highlight = true)
+            .liquidGlass(shape = RoundedCornerShape(20.dp), highlight = true)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -501,7 +505,7 @@ private fun GreenTuberPlayCard(
                 "เปิดใน Play Store",
                 onClick = onOpenPlayStore,
                 modifier = Modifier.weight(1.2f),
-                accent = Color(0xFF4ADE80),
+                accent = Color(0xFF248A3D),
                 selected = installed == null
             )
             if (installed != null) {
@@ -509,7 +513,7 @@ private fun GreenTuberPlayCard(
                     "เปิดแอป",
                     onClick = { onLaunchApp(installed.componentKey) },
                     modifier = Modifier.weight(0.8f),
-                    accent = Color(0xFFFF8A78)
+                    accent = Color(0xFF0A84FF)
                 )
             }
         }

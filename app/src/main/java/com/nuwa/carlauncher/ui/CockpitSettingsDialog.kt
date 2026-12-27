@@ -20,8 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -77,7 +75,7 @@ fun CockpitSettingsDialog(
                 .fillMaxWidth(0.76f)
                 .heightIn(max = 540.dp)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF15192B))
+                .background(Color(0xFF1C1D24))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -97,11 +95,11 @@ fun CockpitSettingsDialog(
                     Icon(
                         imageVector = CarIcons.Settings,
                         contentDescription = null,
-                        tint = DashboardColors.SunsetStart,
+                        tint = DashboardColors.Accent,
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = "ตั้งค่าหน้าจอ Cockpit",
+                        text = "ตั้งค่า",
                         color = Color.White,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold
@@ -144,7 +142,7 @@ fun CockpitSettingsDialog(
                             modifier = Modifier.weight(1.3f)
                         )
                         SettingsChoicePill(
-                            label = "Sunset Glass",
+                            label = "กลางวัน",
                             selected = state.themeMode == LauncherThemeMode.DAY,
                             onClick = { onSetThemeMode(LauncherThemeMode.DAY) },
                             modifier = Modifier.weight(1f)
@@ -162,15 +160,10 @@ fun CockpitSettingsDialog(
                     title = "หรี่แสงกลางคืนในแอป (Night Dimmer)",
                     trailing = if (state.nightDimmerPercent == 0) "ปิด" else "${state.nightDimmerPercent}%"
                 ) {
-                    Slider(
-                        value = state.nightDimmerPercent.toFloat(),
-                        onValueChange = { onSetNightDimmer(it.roundToInt().coerceIn(0, LauncherPrefs.MAX_DIMMER_PERCENT)) },
-                        valueRange = 0f..LauncherPrefs.MAX_DIMMER_PERCENT.toFloat(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = DashboardColors.SunsetStart,
-                            inactiveTrackColor = Color(0x33FFFFFF)
-                        )
+                    IosSlider(
+                        fraction = state.nightDimmerPercent / LauncherPrefs.MAX_DIMMER_PERCENT.toFloat(),
+                        description = "หรี่แสง",
+                        onChange = { onSetNightDimmer((it * LauncherPrefs.MAX_DIMMER_PERCENT).roundToInt()) }
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -344,7 +337,7 @@ private fun SettingsSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF1D2238))
+            .background(Color(0xFF2A2B33))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -380,9 +373,9 @@ private fun SettingsChoicePill(
     modifier: Modifier = Modifier
 ) {
     val bg = if (selected) {
-        Brush.horizontalGradient(listOf(DashboardColors.SunsetStart, DashboardColors.SunsetEnd))
+        Brush.horizontalGradient(listOf(DashboardColors.Accent, DashboardColors.AccentEnd))
     } else {
-        Brush.horizontalGradient(listOf(Color(0xFF262C46), Color(0xFF262C46)))
+        Brush.horizontalGradient(listOf(Color(0xFF3A3B45), Color(0xFF3A3B45)))
     }
     Box(
         modifier = modifier
@@ -429,7 +422,7 @@ private fun SettingsSwitchRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = DashboardColors.SunsetStart,
+                checkedTrackColor = Color(0xFF30D158),
                 uncheckedThumbColor = Color(0xCCFFFFFF),
                 uncheckedTrackColor = Color(0x33FFFFFF)
             )
@@ -445,9 +438,9 @@ private fun SettingsActionButton(
     modifier: Modifier = Modifier
 ) {
     val bg = if (primary) {
-        Brush.horizontalGradient(listOf(DashboardColors.SunsetStart, DashboardColors.SunsetEnd))
+        Brush.horizontalGradient(listOf(DashboardColors.Accent, DashboardColors.AccentEnd))
     } else {
-        Brush.horizontalGradient(listOf(Color(0xFF29304C), Color(0xFF29304C)))
+        Brush.horizontalGradient(listOf(Color(0xFF3A3B45), Color(0xFF3A3B45)))
     }
     Box(
         modifier = modifier

@@ -60,6 +60,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Calendar
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: LauncherPrefs
@@ -396,6 +397,13 @@ class MainActivity : ComponentActivity() {
                 onSetPreferredYoutube = { pkg ->
                     prefs.preferredYoutubePackage = pkg
                     uiState = uiState.copy(preferredYoutubePackage = prefs.preferredYoutubePackage)
+                },
+                onSetVolume = { fraction ->
+                    val target = (fraction * carVolume.maxVolume).roundToInt()
+                    if (target != carVolume.streamVolume) {
+                        runCatching { carVolume.setStream(target) }
+                        syncVolumeState()
+                    }
                 },
                 carSpot = { carSpot },
                 onOpenDriveMode = {

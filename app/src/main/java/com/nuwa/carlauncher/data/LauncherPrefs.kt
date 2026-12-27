@@ -6,7 +6,7 @@ import com.nuwa.carlauncher.media.ToneStore
 
 enum class LauncherThemeMode(val key: String, val labelThai: String) {
     AUTO("auto", "ธีม: อัตโนมัติ"),
-    DAY("day", "ธีม: Sunset"),
+    DAY("day", "ธีม: กลางวัน"),
     NIGHT("night", "ธีม: กลางคืน");
 
     fun next(): LauncherThemeMode = when (this) {
