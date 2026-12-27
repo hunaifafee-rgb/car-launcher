@@ -10,6 +10,25 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
+        <!-- Factory packages that identify the head-unit family (volume through its MCU) -->
+        <package android:name="com.nwd.setting.service" />
+        <package android:name="com.nwd.radio" />
+        <package android:name="com.nwd.bt" />
+        <package android:name="com.syu.ms" />
+        <package android:name="com.syu.bt" />
+        <package android:name="com.syu.canbus" />
+        <package android:name="com.ts.MainUI" />
+        <package android:name="com.tw.service" />
+        <package android:name="com.tw.bt" />
+        <package android:name="com.xyauto.Settings" />
+        <package android:name="com.xyauto.bt" />
+        <package android:name="android.microntek.service" />
+        <package android:name="com.microntek.bluetooth" />
+        <package android:name="com.hct.bt" />
+        <package android:name="com.qf.framework" />
+        <package android:name="com.qf.bt" />
+        <package android:name="com.wits.ksw" />
+        <package android:name="com.wits.pms" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

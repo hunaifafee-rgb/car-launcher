@@ -74,8 +74,7 @@ fun WhatsNewDialog(
                 .heightIn(max = 520.dp)
                 .liquidGlass(
                     shape = RoundedCornerShape(30.dp),
-                    topAlpha = 0.74f,
-                    bottomAlpha = 0.66f
+                    solid = true
                 )
                 .clickable(enabled = false) {}
                 .padding(22.dp),
@@ -174,6 +173,7 @@ fun AudioEqDialog(
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit,
     toneController: com.nuwa.carlauncher.media.ToneEqualizerController,
+    volumeViaMcu: Boolean = false,
     onVolumeChanged: () -> Unit = {}
 ) {
     androidx.activity.compose.BackHandler { onDismiss() }
@@ -186,7 +186,7 @@ fun AudioEqDialog(
     val rawMax = remember(audioManager) {
         runCatching { audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 0 }.getOrDefault(0)
     }
-    val volumeSupported = audioManager != null && rawMax > 0
+    val volumeSupported = audioManager != null && rawMax > 0 && !volumeViaMcu
     val maxVolume = rawMax.coerceAtLeast(1)
 
     var currentVolume by remember(audioManager, maxVolume) {
@@ -251,11 +251,11 @@ fun AudioEqDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.78f)
-                .heightIn(max = 540.dp)
+                .padding(vertical = 10.dp)
+                .heightIn(max = 700.dp)
                 .liquidGlass(
                     shape = RoundedCornerShape(30.dp),
-                    topAlpha = 0.74f,
-                    bottomAlpha = 0.66f
+                    solid = true
                 )
                 .clickable(enabled = false) {}
                 .padding(22.dp),
@@ -274,7 +274,7 @@ fun AudioEqDialog(
                 )
                 Text(
                     text = when {
-                        !volumeSupported -> "ไม่รองรับแถบเสียง"
+                        !volumeSupported -> "ปรับระดับเสียงที่หน้าหลัก"
                         isMuted -> "ปิดเสียงอยู่"
                         else -> "$volumePct%"
                     },
@@ -310,6 +310,23 @@ fun AudioEqDialog(
                             }
                         }
 
+                        SquishClickable(
+                            onClick = { applyVolume(if (isMuted) lastNonZeroVolume else 0) },
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(if (isMuted) Color(0x55E55353) else Color.White.copy(alpha = 0.14f), CircleShape)
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isMuted) CarIcons.VolumeOff else CarIcons.VolumeUp,
+                                    contentDescription = if (isMuted) "เปิดเสียง" else "ปิดเสียง",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
                         Slider(
                             value = currentVolume.toFloat(),
                             onValueChange = { applyVolume(it.roundToInt()) },
@@ -332,51 +349,6 @@ fun AudioEqDialog(
                         ) {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(text = "+", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SquishClickable(
-                            onClick = {
-                                if (isMuted) {
-                                    applyVolume(lastNonZeroVolume.coerceIn(1, maxVolume))
-                                } else {
-                                    applyVolume(0)
-                                }
-                            },
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .background(
-                                    if (isMuted) Color(0x55E55353) else Color.White.copy(alpha = 0.14f),
-                                    CircleShape
-                                )
-                                .border(
-                                    1.dp,
-                                    if (isMuted) Color(0xFFFF8A80) else Color.White.copy(alpha = 0.26f),
-                                    CircleShape
-                                )
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isMuted) CarIcons.VolumeOff else CarIcons.VolumeUp,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = if (isMuted) "เปิดเสียง" else "ปิดเสียง (Mute)",
-                                    color = Color.White,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
                             }
                         }
                     }
@@ -414,6 +386,7 @@ fun AudioEqDialog(
                     fontSize = 12.sp,
                     lineHeight = 17.sp
                 )
+                ToneEditor(toneController)
                 Text(
                     text = if (eqApps.isNotEmpty()) {
                         "แอปปรับเสียง / EQ ในเครื่อง (คุม DSP ลำโพงรถโดยตรง)"

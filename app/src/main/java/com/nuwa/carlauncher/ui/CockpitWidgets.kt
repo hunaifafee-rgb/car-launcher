@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -59,32 +61,11 @@ fun SpeedometerArcCard(
     isCompact: Boolean,
     onRequestLocationPermission: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenDriveMode: () -> Unit,
+    onOpenCarSpot: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isOverLimit = SpeedAlert.isOverSpeedLimit(speedKmh, speedAlertLimitKmh)
-    val clampedSpeed = (speedKmh ?: 0).coerceIn(0, 160)
-    val progress = clampedSpeed / 160f
-
-    val normalArcBrush = remember {
-        Brush.sweepGradient(
-            0.0f to Color(0xFFF39C38),
-            0.45f to Color(0xFFE86F38),
-            0.75f to Color(0xFFC94B5F),
-            1.0f to Color(0xFFF39C38)
-        )
-    }
-    val warningArcBrush = remember {
-        Brush.linearGradient(
-            colors = listOf(Color(0xFFFF6B5B), Color(0xFFFF3B4E))
-        )
-    }
-    val trackColor = remember(isNightActive) {
-        if (isNightActive) Color(0x26FFFFFF) else Color(0x34FFFFFF)
-    }
-    val tickColor = remember(isNightActive) {
-        if (isNightActive) Color(0x38FFFFFF) else Color(0x4EFFFFFF)
-    }
-
     GlassCard(
         isNightActive = isNightActive,
         cornerRadius = if (isCompact) 22.dp else 26.dp,
@@ -95,83 +76,18 @@ fun SpeedometerArcCard(
                 if (!hasLocationPermission) onRequestLocationPermission() else onOpenSettings()
             }
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = if (isCompact) 14.dp else 18.dp, vertical = if (isCompact) 10.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 12.dp else 16.dp)
+                .padding(horizontal = if (isCompact) 14.dp else 18.dp, vertical = 10.dp)
         ) {
-            Box(
-                modifier = Modifier.width(if (isCompact) 108.dp else 132.dp).fillMaxHeight(),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokePx = (if (isCompact) 9.dp else 11.dp).toPx()
-                    val inset = strokePx / 2f + 4.dp.toPx()
-                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                    val topLeft = Offset(inset, inset)
-
-                    drawArc(
-                        color = trackColor,
-                        startAngle = 150f,
-                        sweepAngle = 240f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                    )
-
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val outerR = (size.minDimension / 2f) - inset - strokePx * 0.85f
-                    val innerR = outerR - 5.dp.toPx()
-                    for (step in 0..4) {
-                        val deg = 150f + step * 60f
-                        val rad = Math.toRadians(deg.toDouble())
-                        val sx = center.x + (innerR * cos(rad)).toFloat()
-                        val sy = center.y + (innerR * sin(rad)).toFloat()
-                        val ex = center.x + (outerR * cos(rad)).toFloat()
-                        val ey = center.y + (outerR * sin(rad)).toFloat()
-                        drawLine(
-                            color = tickColor,
-                            start = Offset(sx, sy),
-                            end = Offset(ex, ey),
-                            strokeWidth = 2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-
-                    val sweep = (240f * progress).coerceAtLeast(if (speedKmh != null) 4f else 0f)
-                    if (sweep > 0f) {
-                        drawArc(
-                            brush = if (isOverLimit) warningArcBrush else normalArcBrush,
-                            startAngle = 150f,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = speedKmh?.toString() ?: "—",
-                        color = if (isOverLimit) DashboardColors.WarningCoral else Color.White,
-                        fontSize = if (isCompact) 31.sp else 38.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = "กม./ชม.",
-                        color = DashboardColors.TextMuted,
-                        fontSize = if (isCompact) 10.5.sp else 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
+        val gauge = minOf(maxHeight, maxWidth * 0.46f)
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 12.dp else 18.dp)
+        ) {
+            SpeedGauge(speedKmh, speedAlertLimitKmh, gauge)
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -247,7 +163,57 @@ fun SpeedometerArcCard(
                         )
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardPill(CarIcons.Navigation, "โหมดขับ", onOpenDriveMode, Modifier.weight(1f))
+                    CardPill(CarIcons.Pin, "ที่จอดรถ", onOpenCarSpot, Modifier.weight(1f))
+                }
             }
+        }
+        }
+    }
+}
+
+/** Round 240-degree speedometer, always a true circle whatever space it is given. */
+@Composable
+fun SpeedGauge(speedKmh: Int?, speedAlertLimitKmh: Int, diameter: Dp, modifier: Modifier = Modifier) {
+    val isOverLimit = SpeedAlert.isOverSpeedLimit(speedKmh, speedAlertLimitKmh)
+    val progress = (speedKmh ?: 0).coerceIn(0, 160) / 160f
+    val brush = remember(isOverLimit) {
+        Brush.linearGradient(
+            if (isOverLimit) listOf(Color(0xFFFF6B5B), Color(0xFFFF3B4E))
+            else listOf(Color(0xFFF39C38), Color(0xFFE86F38), Color(0xFFC94B5F))
+        )
+    }
+    val numberSp = with(LocalDensity.current) { (diameter * 0.30f).toSp() }
+    val unitSp = with(LocalDensity.current) { (diameter * 0.085f).coerceAtLeast(10.dp).toSp() }
+    Box(modifier = modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = size.minDimension * 0.08f
+            val inset = strokePx / 2f + 1.dp.toPx()
+            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round)
+            drawArc(Color(0x3DFFFFFF), 150f, 240f, false, Offset(inset, inset), arcSize, style = stroke)
+            if (speedKmh != null) {
+                drawArc(brush, 150f, (240f * progress).coerceAtLeast(2f), false, Offset(inset, inset), arcSize, style = stroke)
+            }
+            val outerR = size.minDimension / 2f - strokePx * 1.6f
+            val innerR = outerR - size.minDimension * 0.04f
+            for (step in 0..4) {
+                val rad = Math.toRadians(150.0 + step * 60.0)
+                val dir = Offset(cos(rad).toFloat(), sin(rad).toFloat())
+                drawLine(Color(0x66FFFFFF), center + dir * innerR, center + dir * outerR, 2.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = speedKmh?.toString() ?: "—",
+                color = if (isOverLimit) DashboardColors.WarningCoral else Color.White,
+                fontSize = numberSp,
+                lineHeight = numberSp * 1.1f,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text("กม./ชม.", color = DashboardColors.TextSecondary, fontSize = unitSp, lineHeight = unitSp * 1.4f, maxLines = 1)
         }
     }
 }
@@ -323,9 +289,8 @@ fun AutoUpdateBanner(
 fun FeaturedMediaActions(
     youtubeApp: InstalledApp?,
     eqApps: List<InstalledApp>,
-    volumePercent: Int,
     isMuted: Boolean,
-    tonePreset: com.nuwa.carlauncher.media.TonePreset?,
+    toneLabel: String?,
     isNightActive: Boolean,
     isCompact: Boolean,
     onYoutubeClick: () -> Unit,
@@ -350,10 +315,10 @@ fun FeaturedMediaActions(
         )
         FeaturedMediaButton(
             title = "ปรับโทนเสียง / EQ",
-            subtitle = tonePreset?.labelThai
+            subtitle = toneLabel
                 ?: if (eqApps.isNotEmpty()) eqApps.take(2).joinToString(" • ") { it.label }
                 else if (isMuted) "ปิดเสียงอยู่ • แตะเพื่อปรับ"
-                else "เสียง $volumePercent% • แตะเพื่อปรับโทน",
+                else "แตะเพื่อปรับโทนเสียง",
             icon = CarIcons.Equalizer,
             accent = if (isNightActive) Color(0xFFE5BC70) else Color(0xFFF5C76E),
             base = if (isNightActive) Color(0xFF443A2D) else Color(0xFF65502F),
@@ -387,7 +352,7 @@ private fun FeaturedMediaButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (isCompact) 62.dp else 68.dp)
-                .liquidGlass(shape = shape, topAlpha = 0.44f, bottomAlpha = 0.30f)
+                .liquidGlass(shape = shape, topAlpha = 0.62f, bottomAlpha = 0.52f)
                 .padding(horizontal = if (isCompact) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (isCompact) 9.dp else 12.dp)
@@ -428,7 +393,7 @@ private fun FeaturedMediaButton(
 /** Full-width, non-scrolling dock: every essential control is visible and one tap away. */
 @Composable
 fun QuickCarDockStrip(
-    volumePercent: Int,
+    volumePercent: Int?,
     isMuted: Boolean,
     nightDimmerPercent: Int,
     zlinkApp: InstalledApp?,
@@ -469,7 +434,7 @@ fun QuickCarDockStrip(
             modifier = Modifier
                 .weight(1.8f)
                 .height(dockHeight)
-                .liquidGlass(shape = CircleShape, topAlpha = 0.46f, bottomAlpha = 0.32f)
+                .liquidGlass(shape = CircleShape, topAlpha = 0.62f, bottomAlpha = 0.52f)
                 .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -496,7 +461,7 @@ fun QuickCarDockStrip(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = if (isMuted) "ปิดเสียง" else "$volumePercent%",
+                        text = if (isMuted) "ปิดเสียง" else volumePercent?.let { "$it%" } ?: "เสียง",
                         color = if (isMuted) Color(0xFFFFB4B4) else Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -599,7 +564,7 @@ private fun CarDockButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .liquidGlass(shape = shape, topAlpha = 0.46f, bottomAlpha = 0.32f)
+                .liquidGlass(shape = shape, topAlpha = 0.62f, bottomAlpha = 0.52f)
                 .padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)

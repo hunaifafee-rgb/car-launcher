@@ -55,6 +55,9 @@ fun DashboardBackground(
         )
         if (isNightActive) {
             Box(modifier = Modifier.fillMaxSize().background(Color(0x73060914)))
+        } else {
+            // Calms the bright aurora so white text stays readable in daylight.
+            Box(modifier = Modifier.fillMaxSize().background(Color(0x4D060914)))
         }
         content()
     }
@@ -72,7 +75,9 @@ fun Modifier.liquidGlass(
     topAlpha: Float = 0.46f,
     bottomAlpha: Float = 0.32f,
     borderWidth: Dp = 1.2.dp,
-    highlight: Boolean = false
+    highlight: Boolean = false,
+    /** Opaque base for dialogs, so nothing behind them shows through the text. */
+    solid: Boolean = false
 ): Modifier = this
     .clip(shape)
     .drawWithCache {
@@ -120,6 +125,7 @@ fun Modifier.liquidGlass(
         val stroke = Stroke(width = borderWidth.toPx())
         val inset = borderWidth.toPx() * 1.6f
         onDrawWithContent {
+            if (solid) drawRect(color = Color(0xFF141A30))
             drawRect(brush = fill)
             drawRect(brush = sheen)
             drawRect(brush = cornerGlint)
@@ -173,8 +179,8 @@ fun GlassCard(
     Box(
         modifier = modifier.liquidGlass(
             shape = shape,
-            topAlpha = if (isNightActive) 0.58f else 0.42f,
-            bottomAlpha = if (isNightActive) 0.46f else 0.30f,
+            topAlpha = if (isNightActive) 0.64f else 0.62f,
+            bottomAlpha = 0.54f,
             highlight = highlight
         ),
         content = content
@@ -230,8 +236,8 @@ fun PressableScale(
 
 object DashboardColors {
     val TextPrimary = Color.White
-    val TextSecondary = Color(0xCCFFFFFF)
-    val TextMuted = Color(0x8EFFFFFF)
+    val TextSecondary = Color(0xE6FFFFFF)
+    val TextMuted = Color(0xC4FFFFFF)
     val SunsetStart = Color(0xFFE86F38)
     val SunsetEnd = Color(0xFFC94B5F)
     val AccentGold = Color(0xFFF4C15D)

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.location.Location
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.net.Uri
@@ -29,17 +30,23 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.nuwa.carlauncher.data.AppRepository
+import com.nuwa.carlauncher.data.CarSpot
 import com.nuwa.carlauncher.data.DashboardFormatters
+import com.nuwa.carlauncher.data.DriveModeTracker
 import com.nuwa.carlauncher.data.FavoriteSlotsCodec
 import com.nuwa.carlauncher.data.InstalledApp
 import com.nuwa.carlauncher.data.LauncherPrefs
 import com.nuwa.carlauncher.data.LauncherThemeMode
 import com.nuwa.carlauncher.data.SettingsBackup
 import com.nuwa.carlauncher.data.SmartShortcuts
+import com.nuwa.carlauncher.data.SpeedVolumeLevel
 import com.nuwa.carlauncher.data.SystemStatusManager
 import com.nuwa.carlauncher.data.WeatherService
 import com.nuwa.carlauncher.data.WhatsNew
+import com.nuwa.carlauncher.media.CarVolume
 import com.nuwa.carlauncher.media.MediaControllerManager
+import com.nuwa.carlauncher.media.SpeedVolumeController
+import com.nuwa.carlauncher.media.ToneEqualizerController
 import com.nuwa.carlauncher.ui.LauncherScreen
 import com.nuwa.carlauncher.ui.LauncherUiState
 import com.nuwa.carlauncher.update.UpdateCheckResult
@@ -53,7 +60,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Calendar
-import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: LauncherPrefs
@@ -73,10 +79,14 @@ class MainActivity : ComponentActivity() {
     private var usePreloadedUpdate by mutableStateOf(false)
 
     private var hasResumedOnce = false
-    private val toneController = com.nuwa.carlauncher.media.ToneEqualizerController(
-        loadPresetKey = { prefs.getTonePresetKey() },
-        savePresetKey = { prefs.setTonePresetKey(it) }
-    )
+    private lateinit var toneController: ToneEqualizerController
+    private lateinit var carVolume: CarVolume
+    private lateinit var speedVolume: SpeedVolumeController
+    private val driveMode = DriveModeTracker()
+    private var driveTickJob: Job? = null
+    private var carSpot by mutableStateOf<CarSpot?>(null)
+    private var savedSpot: CarSpot? = null
+    private var savedSpotAtMs = 0L
     private var speedTimeoutJob: Job? = null
     private var weatherJob: Job? = null
     private var lastWeatherAttemptMs: Long? = null
@@ -166,8 +176,11 @@ class MainActivity : ComponentActivity() {
                     nightDimmerPercent = parsed.nightDimmerPercent,
                     speedAlertLimitKmh = parsed.speedAlertLimitKmh,
                     autoCheckUpdates = parsed.autoCheckUpdates,
-                    autoDownloadWifi = parsed.autoDownloadWifi
+                    autoDownloadWifi = parsed.autoDownloadWifi,
+                    driveModeAuto = parsed.driveModeAuto
                 )
+                driveMode.autoEnabled = parsed.driveModeAuto
+                applySpeedVolumeLevel(parsed.speedVolumeLevel)
                 reloadInstalledApps()
                 Toast.makeText(this@MainActivity, "นำเข้าการตั้งค่าเรียบร้อยแล้ว", Toast.LENGTH_SHORT).show()
             } else {
@@ -206,6 +219,18 @@ class MainActivity : ComponentActivity() {
         appRepository = AppRepository(this)
         weatherService = WeatherService(prefs)
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        toneController = ToneEqualizerController(prefs.toneStore)
+        carVolume = CarVolume(this, audioManager).apply { forceMcu = prefs.volumeViaMcu }
+        speedVolume = SpeedVolumeController(
+            getVolume = { carVolume.streamVolume },
+            getMax = { carVolume.maxVolume },
+            setVolume = { carVolume.setStream(it) },
+            loadState = { prefs.speedVolumeState },
+            saveState = { prefs.speedVolumeState = it }
+        )
+        driveMode.autoEnabled = prefs.driveModeAuto
+        savedSpot = prefs.carSpot
+        carSpot = savedSpot
         updateClient = UpdateClient(applicationContext)
 
         val savedDimmer = prefs.getNightDimmerPercent()
@@ -218,17 +243,11 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState.copy(networkState = net)
                 }
             },
-            onLocationChanged = { lat, lon, speedMps ->
-                runOnUiThread {
-                    if (speedMps != null) {
-                        uiState = uiState.copy(
-                            speedKmh = DashboardFormatters.speedMpsToKmh(speedMps),
-                            speedText = DashboardFormatters.formatSpeedKmh(speedMps)
-                        )
-                        restartSpeedTimeout()
-                    }
-                }
-                refreshWeather(lat, lon)
+            onLocationChanged = { location, isLive ->
+                val speedMps = if (isLive && location.hasSpeed()) location.speed else null
+                if (speedMps != null) onSpeed(speedMps)
+                rememberCarSpot(location, isLive)
+                refreshWeather(location.latitude, location.longitude)
             }
         )
 
@@ -259,7 +278,10 @@ class MainActivity : ComponentActivity() {
             nightDimmerPercent = savedDimmer,
             speedAlertLimitKmh = prefs.getSpeedAlertLimitKmh(),
             autoCheckUpdates = prefs.isAutoCheckUpdates(),
-            autoDownloadWifi = prefs.isAutoDownloadWifi()
+            autoDownloadWifi = prefs.isAutoDownloadWifi(),
+            driveModeAuto = prefs.driveModeAuto,
+            speedVolumeLevel = prefs.speedVolumeLevel,
+            headUnitLabel = carVolume.headUnit?.label
         )
         syncVolumeState()
 
@@ -277,6 +299,7 @@ class MainActivity : ComponentActivity() {
                     showDuplicateCleanup -> showDuplicateCleanup = false
                     showUpdateDialog -> showUpdateDialog = false
                     showDrawer -> showDrawer = false
+                    uiState.driveMode -> exitDriveMode()
                 }
             }
         })
@@ -342,9 +365,9 @@ class MainActivity : ComponentActivity() {
                     prefs.setAutoDownloadWifi(enabled)
                     uiState = uiState.copy(autoDownloadWifi = enabled)
                 },
-                onVolumeDown = { adjustVolumeStep(-1) },
+                onVolumeDown = { adjustVolumeStep(up = false) },
                 onVolumeToggleMute = { toggleMute() },
-                onVolumeUp = { adjustVolumeStep(+1) },
+                onVolumeUp = { adjustVolumeStep(up = true) },
                 onExportBackup = { startExportBackup() },
                 onImportBackup = { startImportBackup() },
                 onMediaPrev = { mediaManager.skipPrevious() },
@@ -373,6 +396,25 @@ class MainActivity : ComponentActivity() {
                 onSetPreferredYoutube = { pkg ->
                     prefs.preferredYoutubePackage = pkg
                     uiState = uiState.copy(preferredYoutubePackage = prefs.preferredYoutubePackage)
+                },
+                carSpot = { carSpot },
+                onOpenDriveMode = {
+                    driveMode.open()
+                    syncDriveMode()
+                },
+                onExitDriveMode = { exitDriveMode() },
+                onSetDriveModeAuto = { enabled ->
+                    prefs.driveModeAuto = enabled
+                    driveMode.autoEnabled = enabled
+                    uiState = uiState.copy(driveModeAuto = enabled)
+                    syncDriveMode()
+                },
+                onSetSpeedVolume = { level -> applySpeedVolumeLevel(level) },
+                onSetVolumeViaMcu = { enabled ->
+                    speedVolume.undo()
+                    prefs.volumeViaMcu = enabled
+                    carVolume.forceMcu = enabled
+                    syncVolumeState()
                 },
                 onVolumeChanged = { syncVolumeState() },
                 toneController = toneController,
@@ -406,6 +448,7 @@ class MainActivity : ComponentActivity() {
         if (hasResumedOnce) reloadInstalledApps()
         hasResumedOnce = true
         refreshClockAndTheme()
+        speedVolume.recover()
         syncVolumeState()
         toneController.restoreSaved()
         val hasLoc = statusManager.hasLocationPermission()
@@ -416,14 +459,25 @@ class MainActivity : ComponentActivity() {
         if (hasLoc) {
             statusManager.startLocationUpdates()
         }
+        driveTickJob = lifecycleScope.launch {
+            // Without GPS fixes nothing else would notice that the car has been standing still.
+            while (true) {
+                delay(DRIVE_TICK_MS)
+                val speed = uiState.speedKmh
+                if (speed == null || speed <= DriveModeTracker.STOPPED_KMH) updateDriveMode(speed)
+            }
+        }
         mediaManager.refresh()
         maybeRunAutoUpdateCheck()
     }
 
     override fun onPause() {
         super.onPause()
+        driveTickJob?.cancel()
         statusManager.stopLocationUpdates()
         clearSpeed()
+        speedVolume.undo()
+        saveCarSpot()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -448,6 +502,58 @@ class MainActivity : ComponentActivity() {
         unregisterReceivers()
         statusManager.stopNetworkMonitor()
         mediaManager.stop()
+    }
+
+    private fun onSpeed(speedMps: Float) {
+        val kmh = DashboardFormatters.speedMpsToKmh(speedMps) ?: return
+        uiState = uiState.copy(speedKmh = kmh, speedText = DashboardFormatters.formatSpeedKmh(speedMps))
+        restartSpeedTimeout()
+        updateDriveMode(kmh)
+        if (!uiState.volumeViaMcu) {
+            val before = carVolume.streamVolume
+            speedVolume.onSpeed(kmh, uiState.speedVolumeLevel)
+            if (carVolume.streamVolume != before) syncVolumeState()
+        }
+    }
+
+    private fun updateDriveMode(speedKmh: Int?) {
+        driveMode.update(speedKmh, SystemClock.elapsedRealtime())
+        syncDriveMode()
+    }
+
+    private fun syncDriveMode() {
+        if (uiState.driveMode != driveMode.active) uiState = uiState.copy(driveMode = driveMode.active)
+    }
+
+    private fun exitDriveMode() {
+        driveMode.dismiss()
+        syncDriveMode()
+    }
+
+    private fun applySpeedVolumeLevel(level: SpeedVolumeLevel) {
+        prefs.speedVolumeLevel = level
+        if (level == SpeedVolumeLevel.OFF) speedVolume.undo()
+        uiState = uiState.copy(speedVolumeLevel = level)
+        syncVolumeState()
+    }
+
+    private fun rememberCarSpot(location: Location, isLive: Boolean) {
+        val accuracy = if (location.hasAccuracy()) location.accuracy else UNKNOWN_ACCURACY_M
+        val spot = CarSpot(location.latitude, location.longitude, location.time, accuracy)
+        if (carSpot?.shouldBeReplacedBy(spot, isLive) == false) return
+        carSpot = spot
+        // The unit may lose power without warning, so save when stopping and now and then on the way.
+        val stopped = (uiState.speedKmh ?: 0) <= DriveModeTracker.STOPPED_KMH
+        val moved = savedSpot?.let { it.distanceTo(spot) > SPOT_SAVE_DISTANCE_M } ?: true
+        if (moved && (stopped || SystemClock.elapsedRealtime() - savedSpotAtMs > SPOT_SAVE_MS)) saveCarSpot()
+    }
+
+    private fun saveCarSpot() {
+        val spot = carSpot ?: return
+        if (spot == savedSpot) return
+        savedSpot = spot
+        savedSpotAtMs = SystemClock.elapsedRealtime()
+        prefs.carSpot = spot
     }
 
     /** Without a fresh GPS speed (tunnel, lost signal) show "—" instead of a frozen number. */
@@ -520,30 +626,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun syncVolumeState() {
-        runCatching {
-            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            if (maxVol <= 0) {
-                uiState = uiState.copy(volumePercent = 0, isMuted = true)
-                return
-            }
-            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
-            if (cur > 0) lastNonZeroVolume = cur
-            val pct = ((cur * 100f) / maxVol).roundToInt().coerceIn(0, 100)
-            uiState = uiState.copy(volumePercent = pct, isMuted = cur == 0)
-        }
+        val cur = carVolume.streamVolume
+        if (cur > 0) lastNonZeroVolume = cur
+        uiState = uiState.copy(
+            volumePercent = carVolume.percent(),
+            isMuted = cur == 0,
+            volumeViaMcu = carVolume.isMcuControlled,
+            volumeForcedToMcu = carVolume.forceMcu
+        )
     }
 
-    private fun adjustVolumeStep(delta: Int) {
-        runCatching {
-            val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-            if (maxVol <= 0) return
-            val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
-            val next = (cur + delta).coerceIn(0, maxVol)
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0)
-            if (next > 0) lastNonZeroVolume = next
-            syncVolumeState()
-        }.onFailure {
-            Toast.makeText(this, "ระบบไม่อนุญาตให้ปรับเสียงในขณะนี้", Toast.LENGTH_SHORT).show()
+    private fun adjustVolumeStep(up: Boolean) {
+        val worked = runCatching { carVolume.step(up) }.getOrDefault(false)
+        syncVolumeState()
+        if (!worked) {
+            Toast.makeText(this, "จอเครื่องนี้ไม่ให้แอปปรับเสียง กรุณาใช้ปุ่มเสียงของจอ", Toast.LENGTH_SHORT).show()
+        } else if (carVolume.isMcuControlled) {
+            // The MCU reports its new level a moment after the command.
+            lifecycleScope.launch {
+                delay(MCU_SETTLE_MS)
+                syncVolumeState()
+            }
         }
     }
 
@@ -859,6 +962,11 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val SPEED_TIMEOUT_MS = 8_000L
         const val WEATHER_RETRY_MS = 30_000L
+        const val DRIVE_TICK_MS = 5_000L
+        const val MCU_SETTLE_MS = 300L
+        const val SPOT_SAVE_MS = 15_000L
+        const val SPOT_SAVE_DISTANCE_M = 5.0
+        const val UNKNOWN_ACCURACY_M = 100f
 
         /** Slightly above 0, because some panels stop responding to touch at exactly 0. */
         const val BLACKOUT_BRIGHTNESS = 0.01f

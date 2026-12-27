@@ -15,7 +15,9 @@ data class LauncherBackupData(
     val speedAlertLimitKmh: Int = 0,
     val autoCheckUpdates: Boolean = true,
     val autoDownloadWifi: Boolean = true,
-    val preferredYoutubePackage: String? = null
+    val preferredYoutubePackage: String? = null,
+    val driveModeAuto: Boolean = true,
+    val speedVolumeLevel: SpeedVolumeLevel = SpeedVolumeLevel.OFF
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
@@ -41,7 +43,9 @@ object SettingsBackup {
             speedAlertLimitKmh = prefs.getSpeedAlertLimitKmh(),
             autoCheckUpdates = prefs.isAutoCheckUpdates(),
             autoDownloadWifi = prefs.isAutoDownloadWifi(),
-            preferredYoutubePackage = prefs.preferredYoutubePackage
+            preferredYoutubePackage = prefs.preferredYoutubePackage,
+            driveModeAuto = prefs.driveModeAuto,
+            speedVolumeLevel = prefs.speedVolumeLevel
         )
 
     fun applyToPrefs(prefs: LauncherPrefs, data: LauncherBackupData) {
@@ -55,6 +59,8 @@ object SettingsBackup {
         prefs.setAutoCheckUpdates(data.autoCheckUpdates)
         prefs.setAutoDownloadWifi(data.autoDownloadWifi)
         prefs.preferredYoutubePackage = data.preferredYoutubePackage
+        prefs.driveModeAuto = data.driveModeAuto
+        prefs.speedVolumeLevel = data.speedVolumeLevel
     }
 
     fun encode(data: LauncherBackupData): String {
@@ -88,6 +94,8 @@ object SettingsBackup {
         root.put("autoCheckUpdates", data.autoCheckUpdates)
         root.put("autoDownloadWifi", data.autoDownloadWifi)
         root.put("preferredYoutubePackage", data.preferredYoutubePackage?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        root.put("driveModeAuto", data.driveModeAuto)
+        root.put("speedVolume", data.speedVolumeLevel.key)
         return root.toString(2)
     }
 
@@ -152,7 +160,9 @@ object SettingsBackup {
                 autoCheckUpdates = autoCheck,
                 autoDownloadWifi = autoWifi,
                 preferredYoutubePackage = if (root.isNull("preferredYoutubePackage")) null
-                    else root.optString("preferredYoutubePackage", "").trim().takeIf { it.isNotEmpty() }
+                    else root.optString("preferredYoutubePackage", "").trim().takeIf { it.isNotEmpty() },
+                driveModeAuto = root.optBoolean("driveModeAuto", true),
+                speedVolumeLevel = SpeedVolumeLevel.fromKey(root.optString("speedVolume", ""))
             )
         } catch (_: Exception) {
             null

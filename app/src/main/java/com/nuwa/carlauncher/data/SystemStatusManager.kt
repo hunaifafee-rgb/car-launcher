@@ -85,7 +85,8 @@ object DashboardFormatters {
 class SystemStatusManager(
     context: Context,
     private val onNetworkChanged: (NetworkState) -> Unit,
-    private val onLocationChanged: (lat: Double, lon: Double, speedMps: Float?) -> Unit
+    /** [isLive] is false for a cached position, whose speed must not be shown. */
+    private val onLocationChanged: (location: Location, isLive: Boolean) -> Unit
 ) {
     private val appContext = context.applicationContext
     private val connectivityManager =
@@ -112,8 +113,7 @@ class SystemStatusManager(
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            val speed = if (location.hasSpeed()) location.speed else null
-            onLocationChanged(location.latitude, location.longitude, speed)
+            onLocationChanged(location, true)
         }
 
         @Deprecated("Deprecated in Android Q")
@@ -193,10 +193,7 @@ class SystemStatusManager(
             for (provider in providers) {
                 if (runCatching { locationManager.isProviderEnabled(provider) }.getOrDefault(false)) {
                     val last = runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
-                    if (last != null) {
-                        onLocationChanged(last.latitude, last.longitude, null)
-                        break
-                    }
+                    if (last != null) onLocationChanged(last, false)
                 }
             }
             if (runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.nuwa.carlauncher.data.LauncherPrefs
 import com.nuwa.carlauncher.data.LauncherThemeMode
 import com.nuwa.carlauncher.data.SpeedAlert
+import com.nuwa.carlauncher.data.SpeedVolumeLevel
 import kotlin.math.roundToInt
 
 @Composable
@@ -46,6 +47,9 @@ fun CockpitSettingsDialog(
     onSetThemeMode: (LauncherThemeMode) -> Unit,
     onSetNightDimmer: (Int) -> Unit,
     onSetSpeedAlertLimit: (Int) -> Unit,
+    onSetDriveModeAuto: (Boolean) -> Unit,
+    onSetSpeedVolume: (SpeedVolumeLevel) -> Unit,
+    onSetVolumeViaMcu: (Boolean) -> Unit,
     onToggleAutoCheckUpdates: (Boolean) -> Unit,
     onToggleAutoDownloadWifi: (Boolean) -> Unit,
     onCheckUpdatesNow: () -> Unit,
@@ -199,6 +203,53 @@ fun CockpitSettingsDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+                }
+
+                SettingsSectionCard(title = "โหมดขับ") {
+                    SettingsSwitchRow(
+                        label = "เปลี่ยนเป็นปุ่มใหญ่เองเมื่อรถวิ่ง และกลับหน้าเดิมเมื่อจอด",
+                        checked = state.driveModeAuto,
+                        onCheckedChange = onSetDriveModeAuto
+                    )
+                }
+
+                SettingsSectionCard(
+                    title = "เพิ่มเสียงตามความเร็ว",
+                    trailing = state.speedVolumeLevel.labelThai
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SpeedVolumeLevel.entries.forEach { level ->
+                            SettingsChoicePill(
+                                label = level.labelThai,
+                                selected = state.speedVolumeLevel == level,
+                                onClick = { onSetSpeedVolume(level) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (state.volumeViaMcu) {
+                            "ใช้ไม่ได้ขณะปรับเสียงผ่านชิปของจอ เพราะแอปกำหนดระดับเสียงเองไม่ได้"
+                        } else {
+                            "เริ่มที่ 40 กม./ชม. และไม่ดันเกิน 80% ของเสียงสูงสุด ทำงานเฉพาะตอนเปิดหน้า Launcher เมื่อเปิดแอปอื่นเสียงจะกลับระดับเดิม"
+                        },
+                        color = DashboardColors.TextMuted,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    )
+                }
+
+                if (state.headUnitLabel != null) {
+                    SettingsSectionCard(title = "ปุ่มเสียงของจอรถ", trailing = "พบจอ ${state.headUnitLabel}") {
+                        SettingsSwitchRow(
+                            label = "ปรับเสียงผ่านชิปของจอ (เปิดเมื่อกด + − แล้วเสียงไม่เปลี่ยน)",
+                            checked = state.volumeForcedToMcu,
+                            onCheckedChange = onSetVolumeViaMcu
+                        )
                     }
                 }
 

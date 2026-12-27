@@ -64,7 +64,9 @@ import androidx.compose.ui.unit.sp
 import com.nuwa.carlauncher.BuildConfig
 import com.nuwa.carlauncher.data.AppRepository
 import com.nuwa.carlauncher.data.FavoriteSlotsCodec
+import com.nuwa.carlauncher.data.CarSpot
 import com.nuwa.carlauncher.data.InstalledApp
+import com.nuwa.carlauncher.data.SpeedVolumeLevel
 import com.nuwa.carlauncher.data.LauncherThemeMode
 import com.nuwa.carlauncher.data.NetworkState
 import com.nuwa.carlauncher.data.SmartShortcuts
@@ -97,8 +99,15 @@ data class LauncherUiState(
     val autoCheckUpdates: Boolean = true,
     val autoDownloadWifi: Boolean = true,
     val screenBlackout: Boolean = false,
-    val volumePercent: Int = 50,
+    /** Null when only the head unit's MCU knows the real level. */
+    val volumePercent: Int? = 50,
     val isMuted: Boolean = false,
+    val volumeViaMcu: Boolean = false,
+    val volumeForcedToMcu: Boolean = false,
+    val headUnitLabel: String? = null,
+    val driveMode: Boolean = false,
+    val driveModeAuto: Boolean = true,
+    val speedVolumeLevel: SpeedVolumeLevel = SpeedVolumeLevel.OFF,
     val autoUpdateRelease: RemoteRelease? = null,
     val autoUpdateFile: File? = null
 )
@@ -183,6 +192,12 @@ fun LauncherScreen(
     onSetNavigationApp: (packageName: String) -> Unit,
     onSetPreferredYoutube: (String?) -> Unit = {},
     onVolumeChanged: () -> Unit = {},
+    carSpot: () -> CarSpot? = { null },
+    onOpenDriveMode: () -> Unit = {},
+    onExitDriveMode: () -> Unit = {},
+    onSetDriveModeAuto: (Boolean) -> Unit = {},
+    onSetSpeedVolume: (SpeedVolumeLevel) -> Unit = {},
+    onSetVolumeViaMcu: (Boolean) -> Unit = {},
     toneController: com.nuwa.carlauncher.media.ToneEqualizerController
 ) {
     val appsByPkg = remember(state.installedApps) {
@@ -216,6 +231,7 @@ fun LauncherScreen(
     var showPermissionsDialog by remember { mutableStateOf(false) }
     var showYoutubeDialog by remember { mutableStateOf(false) }
     var showAudioEqDialog by remember { mutableStateOf(false) }
+    var showCarSpot by remember { mutableStateOf(false) }
     var drawerActionApp by remember { mutableStateOf<InstalledApp?>(null) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -263,9 +279,9 @@ fun LauncherScreen(
                     mediaIconSize = 26.dp,
                     ctaHeight = 58.dp,
                     ctaSp = 17.5.sp,
-                    favIconSize = 62.dp,
+                    favIconSize = 76.dp,
                     favIconRadius = 18.dp,
-                    favLabelSp = 13.5.sp,
+                    favLabelSp = 15.sp,
                     dockHeight = 58.dp,
                     dockLabelSp = 13.sp
                 )
@@ -276,6 +292,19 @@ fun LauncherScreen(
             isNightActive = state.isNightActive,
             modifier = Modifier.fillMaxSize()
         ) {
+            if (state.driveMode) {
+                DriveModeScreen(
+                    state = state,
+                    onOpenMap = onLaunchNavigation,
+                    onMediaPrev = onMediaPrev,
+                    onMediaPlayPause = onMediaPlayPause,
+                    onMediaNext = onMediaNext,
+                    onVolumeDown = onVolumeDown,
+                    onVolumeToggleMute = onVolumeToggleMute,
+                    onVolumeUp = onVolumeUp,
+                    onExit = onExitDriveMode
+                )
+            } else {
             // === HOME SCREEN: Cockpit v2.0 iOS Liquid Glass ===
             Column(
                 modifier = Modifier
@@ -372,6 +401,8 @@ fun LauncherScreen(
                         isCompact = m.isCompact,
                         onRequestLocationPermission = onRequestLocationPermission,
                         onOpenSettings = onShowCockpitSettings,
+                        onOpenDriveMode = onOpenDriveMode,
+                        onOpenCarSpot = { showCarSpot = true },
                         modifier = Modifier.weight(1f)
                     )
 
@@ -438,9 +469,8 @@ fun LauncherScreen(
                     FeaturedMediaActions(
                         youtubeApp = bestYoutubeApp,
                         eqApps = eqApps,
-                        volumePercent = state.volumePercent,
                         isMuted = state.isMuted,
-                        tonePreset = toneController.selectedPreset,
+                        toneLabel = toneController.activeLabel,
                         isNightActive = state.isNightActive,
                         isCompact = m.isCompact,
                         onYoutubeClick = {
@@ -565,11 +595,11 @@ fun LauncherScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = m.cardPad, vertical = if (m.isCompact) 12.dp else 16.dp),
-                            verticalArrangement = Arrangement.SpaceEvenly
+                            verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
                         ) {
                             for (row in 0 until 2) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().weight(1f),
                                     horizontalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
                                 ) {
                                     for (col in 0 until 4) {
@@ -589,7 +619,7 @@ fun LauncherScreen(
                                                 }
                                             },
                                             onLongClick = { actionSlotIndex = slotIndex },
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.weight(1f).fillMaxHeight()
                                         )
                                     }
                                 }
@@ -621,6 +651,7 @@ fun LauncherScreen(
                 onRadioClick = { onLaunchCarShortcut(radioApp, "วิทยุ") },
                 onAvInClick = { onLaunchCarShortcut(avInApp, "Av In") }
             )
+            }
             }
 
             // === APP DRAWER: 100% OPAQUE iOS App Library Style ===
@@ -766,7 +797,21 @@ fun LauncherScreen(
                     },
                     onDismiss = { showAudioEqDialog = false },
                     toneController = toneController,
+                    volumeViaMcu = state.volumeViaMcu,
                     onVolumeChanged = onVolumeChanged
+                )
+            }
+
+            if (showCarSpot) {
+                CarSpotDialog(
+                    spot = carSpot(),
+                    hasLocationPermission = state.hasLocationPermission,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onOpenUrl = { url ->
+                        showCarSpot = false
+                        onOpenUrl(url)
+                    },
+                    onDismiss = { showCarSpot = false }
                 )
             }
 
@@ -799,6 +844,9 @@ fun LauncherScreen(
                     onSetThemeMode = onSetThemeMode,
                     onSetNightDimmer = onSetNightDimmer,
                     onSetSpeedAlertLimit = onSetSpeedAlertLimit,
+                    onSetDriveModeAuto = onSetDriveModeAuto,
+                    onSetSpeedVolume = onSetSpeedVolume,
+                    onSetVolumeViaMcu = onSetVolumeViaMcu,
                     onToggleAutoCheckUpdates = onToggleAutoCheckUpdates,
                     onToggleAutoDownloadWifi = onToggleAutoDownloadWifi,
                     onCheckUpdatesNow = {
@@ -1062,15 +1110,15 @@ private fun FavoriteSlotTile(
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .liquidGlass(
                     shape = tileShape,
                     topAlpha = if (app != null) 0.40f else 0.22f,
                     bottomAlpha = if (app != null) 0.28f else 0.14f
                 )
-                .padding(horizontal = 6.dp, vertical = if (m.isCompact) 10.dp else 13.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)
         ) {
             if (app != null) {
                 AppIconBitmap(

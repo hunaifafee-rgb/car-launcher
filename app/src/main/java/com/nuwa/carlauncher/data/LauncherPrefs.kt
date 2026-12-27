@@ -2,6 +2,7 @@ package com.nuwa.carlauncher.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nuwa.carlauncher.media.ToneStore
 
 enum class LauncherThemeMode(val key: String, val labelThai: String) {
     AUTO("auto", "ธีม: อัตโนมัติ"),
@@ -184,11 +185,33 @@ class LauncherPrefs(context: Context) {
         prefs.edit().putInt(KEY_SPEED_ALERT_LIMIT_KMH, limitKmh.coerceIn(0, MAX_SPEED_LIMIT_KMH)).apply()
     }
 
-    fun getTonePresetKey(): String? = prefs.getString(KEY_TONE_PRESET, null)
-
-    fun setTonePresetKey(key: String?) {
-        prefs.edit().putString(KEY_TONE_PRESET, key).apply()
+    val toneStore = object : ToneStore {
+        override fun get(key: String): String? = prefs.getString(key, null)
+        override fun put(key: String, value: String?) = prefs.edit().putString(key, value).apply()
     }
+
+    var driveModeAuto: Boolean
+        get() = prefs.getBoolean(KEY_DRIVE_MODE_AUTO, true)
+        set(value) = prefs.edit().putBoolean(KEY_DRIVE_MODE_AUTO, value).apply()
+
+    var speedVolumeLevel: SpeedVolumeLevel
+        get() = SpeedVolumeLevel.fromKey(prefs.getString(KEY_SPEED_VOLUME, null))
+        set(value) = prefs.edit().putString(KEY_SPEED_VOLUME, value.key).apply()
+
+    /** Volume steps currently added by speed, so a power cut cannot leave them behind. */
+    var speedVolumeState: String?
+        get() = prefs.getString(KEY_SPEED_VOLUME_STATE, null)
+        set(value) = prefs.edit().putString(KEY_SPEED_VOLUME_STATE, value).apply()
+
+    /** Not part of the settings backup: it depends on this particular head unit. */
+    var volumeViaMcu: Boolean
+        get() = prefs.getBoolean(KEY_VOLUME_VIA_MCU, false)
+        set(value) = prefs.edit().putBoolean(KEY_VOLUME_VIA_MCU, value).apply()
+
+    /** Not part of the settings backup: it is a place the driver has been. */
+    var carSpot: CarSpot?
+        get() = CarSpot.decode(prefs.getString(KEY_CAR_SPOT, null))
+        set(value) = prefs.edit().putString(KEY_CAR_SPOT, value?.encode()).apply()
 
     fun isAutoCheckUpdates(): Boolean = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
 
@@ -262,7 +285,11 @@ class LauncherPrefs(context: Context) {
         private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
         private const val KEY_NIGHT_DIMMER_PERCENT = "night_dimmer_percent"
         private const val KEY_SPEED_ALERT_LIMIT_KMH = "speed_alert_limit_kmh"
-        private const val KEY_TONE_PRESET = "tone_preset"
+        private const val KEY_DRIVE_MODE_AUTO = "drive_mode_auto"
+        private const val KEY_SPEED_VOLUME = "speed_volume"
+        private const val KEY_SPEED_VOLUME_STATE = "speed_volume_state"
+        private const val KEY_VOLUME_VIA_MCU = "volume_via_mcu"
+        private const val KEY_CAR_SPOT = "car_spot"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
         private const val KEY_AUTO_DOWNLOAD_WIFI = "auto_download_wifi"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"

@@ -190,8 +190,7 @@ fun YoutubeShortcutDialog(
                 .fillMaxHeight(0.94f)
                 .liquidGlass(
                     shape = RoundedCornerShape(30.dp),
-                    topAlpha = 0.74f,
-                    bottomAlpha = 0.66f
+                    solid = true
                 )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },

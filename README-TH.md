@@ -1,9 +1,19 @@
-# Car Launcher v1.5.0 (Nuwa Automotive Minimal Launcher)
+# Car Launcher v1.6.0 (Nuwa Automotive Minimal Launcher)
 
 Custom Android Launcher แบบ Minimal Automotive Dashboard พัฒนาด้วย **Kotlin + Jetpack Compose** สำหรับจอ Android ในรถยนต์ (ออกแบบและปรับจูนเฉพาะสำหรับสเปก RAM 2GB / ชิปตระกูล 8256 / MT8163, Android 9+, จอ 1280×800 และ 1024×600)
 
-เวอร์ชัน **1.5.0 (versionCode 7)** แยกเป็น 2 ไฟล์ และเพิ่มระบบ **ตรวจอัปเดตในแอป** จาก GitHub Releases (hunaifafee-rgb/car-launcher) และยังใช้ไอคอนแอปภาพ Sunset Glass ใหม่ (เข็มทิศ/มาตรวัดสีขาวบนพื้นไล่สีส้ม-ม่วง) ครบทุกความละเอียด รวมถึงไอคอนแบบ Adaptive บน Android 8 ขึ้นไป
+เวอร์ชัน **1.6.0 (versionCode 8)** แยกเป็น 2 ไฟล์ และเพิ่มระบบ **ตรวจอัปเดตในแอป** จาก GitHub Releases (hunaifafee-rgb/car-launcher) และยังใช้ไอคอนแอปภาพ Sunset Glass ใหม่ (เข็มทิศ/มาตรวัดสีขาวบนพื้นไล่สีส้ม-ม่วง) ครบทุกความละเอียด รวมถึงไอคอนแบบ Adaptive บน Android 8 ขึ้นไป
 
+
+## มีอะไรใหม่ใน v1.6.0 (versionCode 8)
+
+- **โหมดขับ**: วิ่งเกิน 15 กม./ชม. แล้วเปลี่ยนเป็นปุ่มใหญ่ เหลือความเร็ว แผนที่ เพลง และเสียง จอดนิ่ง 45 วินาทีจึงกลับหน้าเดิม (ติดไฟแดงสั้น ๆ ไม่สลับ) ปิดได้ในตั้งค่า
+- **จำที่จอดรถ**: แสดง QR ให้มือถือสแกนแล้วเปิดแผนที่กลับมาที่รถ พิกัดเก็บในเครื่อง ไม่รวมในไฟล์สำรอง ในอาคารอาจได้แค่ตำแหน่งทางเข้า
+- **EQ 13 แบนด์**: ลากนิ้วบนกราฟ มีเพิ่มเบส Custom 2 ช่อง ลิมิตเตอร์กันเสียงแตก และจำโทนล่าสุด (Android 9 ขึ้นไป เครื่องที่ไม่รองรับจะใช้ EQ ของระบบเท่าที่มี)
+- **ปุ่มเสียงผ่านชิปของจอ (MCU)**: รู้จัก NWD, FYT/SYU, Topway, XYAuto, Microntek/HCT, QF และ KSW ยังไม่ได้ทดสอบกับจอจริงทุกรุ่น
+- **เพิ่มเสียงตามความเร็ว**: ค่าเริ่มต้นปิด ไม่ดันเกิน 80% ทำงานเฉพาะตอนเปิดหน้า Launcher เพราะแอปไม่มี background service
+- **ดับจอ** แตะเพื่อเปิดกลับ, มาตรวัดเป็นวงกลมจริง, ความเร็วลงเป็น 0 เมื่อจอด และหน้าต่างพื้นทึบอ่านง่าย
+- ไม่ขอสิทธิ์ Android เพิ่ม
 
 ## มีอะไรใหม่ใน v1.5.0 (versionCode 7)
 
@@ -40,8 +50,8 @@ Custom Android Launcher แบบ Minimal Automotive Dashboard พัฒนา�
 
 | ไฟล์ | ใช้เมื่อ | การคุมเพลง |
 | --- | --- | --- |
-| `releases/v1.5.0/CarLauncher-safe-v1.5.0.apk` | **แนะนำสำหรับมือถือ/เครื่องที่เปิด Google Play Protect Enhanced Fraud Protection** | ไม่มีบริการอ่านการแจ้งเตือน ปุ่มย้อนกลับ/เล่น-หยุด/ถัดไปส่งคำสั่งสื่อของระบบจริง และแตะการ์ดเพลงเพื่อเปิดแอปเพลงที่ติดตั้งอยู่ สถานะแสดงจาก `AudioManager.isMusicActive` จริง (`กำลังเล่นเพลง` / `พร้อมคุมเพลง`) ไม่ใส่ชื่อเพลงปลอม |
-| `releases/v1.5.0/CarLauncher-full-v1.5.0.apk` | จอรถหรือเครื่องที่ต้องการชื่อเพลง ศิลปิน และปกอัลบั้มจาก MediaSession | ใช้ `MediaNotificationListenerService` และต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน |
+| `releases/v1.6.0/CarLauncher-safe-v1.6.0.apk` | **แนะนำสำหรับมือถือ/เครื่องที่เปิด Google Play Protect Enhanced Fraud Protection** | ไม่มีบริการอ่านการแจ้งเตือน ปุ่มย้อนกลับ/เล่น-หยุด/ถัดไปส่งคำสั่งสื่อของระบบจริง และแตะการ์ดเพลงเพื่อเปิดแอปเพลงที่ติดตั้งอยู่ สถานะแสดงจาก `AudioManager.isMusicActive` จริง (`กำลังเล่นเพลง` / `พร้อมคุมเพลง`) ไม่ใส่ชื่อเพลงปลอม |
+| `releases/v1.6.0/CarLauncher-full-v1.6.0.apk` | จอรถหรือเครื่องที่ต้องการชื่อเพลง ศิลปิน และปกอัลบั้มจาก MediaSession | ใช้ `MediaNotificationListenerService` และต้องเปิดสิทธิ์การเข้าถึงการแจ้งเตือน |
 
 ### ทำไมต้องมีรุ่น safe
 Google Play Protect **Enhanced Fraud Protection** สามารถบล็อกการติดตั้งแอปที่ sideload จากอินเทอร์เน็ตแบบห้ามติดตั้งต่อได้ เมื่อแอปประกาศสิทธิ์อ่อนไหวบางตัว โดยเฉพาะบริการที่ผูกกับ `BIND_NOTIFICATION_LISTENER_SERVICE` รุ่น 1.0.0 มีบริการนี้ จึงโดนบล็อกบนมือถือ
@@ -53,7 +63,7 @@ Google Play Protect **Enhanced Fraud Protection** สามารถบล็อ
 ## ฟีเจอร์ต่อเนื่องจาก v1.4.0
 
 - **ไอคอนแอปโฉมใหม่ Sunset Glass:** สร้างใหม่ครบทุกความละเอียด (legacy square/round + adaptive 432×432 จัดระยะ safe-zone กึ่งกลางคมชัดไม่โดนตัดขอบ)
-- **ป๊อปอัป "มีอะไรใหม่" (What's New):** เด้งสรุปรายการที่อัปเดตอัตโนมัติ 1 ครั้งเมื่ออัปเป็นเวอร์ชันใหม่ และกดเปิดดูย้อนหลังได้จากปุ่ม `v1.5.0 • มีอะไรใหม่` ในหน้า `ดูทั้งหมด`
+- **ป๊อปอัป "มีอะไรใหม่" (What's New):** เด้งสรุปรายการที่อัปเดตอัตโนมัติ 1 ครั้งเมื่ออัปเป็นเวอร์ชันใหม่ และกดเปิดดูย้อนหลังได้จากปุ่ม `v1.6.0 • มีอะไรใหม่` ในหน้า `ดูทั้งหมด`
 - **แก้หน้าตาตามจอรถจริง (1280×800 & 1024×600):**
   - หน้า `แอปทั้งหมด` พื้นหลังทึบขึ้น (~95%) ไม่มีหน้าหลักซ้อนทะลุ และเพิ่มระยะขอบล่างของกรอบป้ายชื่อแอปไม่ให้สระ/วรรณยุกต์ไทยชนขอบ
   - หน้าหลักจัดบาลานซ์ใหม่ ลดช่องว่างโล่ง, ตัดคำ `บลูทูธ` ซ้ำในการ์ดเพลง, ขยายปุ่มคุมเพลงใหญ่กดง่ายตอนขับ, เพิ่มไอคอนนำทางและปรับสีปุ่ม `เปิดแผนที่นำทาง` ให้เข้าชุด Sunset Glass, จัดกรอบไอคอนแอปโปรดให้สม่ำเสมอและตัวหนังสืออ่านชัดขึ้น
@@ -94,26 +104,26 @@ ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:testSafeReleaseUni
 ```
 3. ตั้งชื่อไฟล์ตามรูปแบบ `CarLauncher-safe-vX.Y.Z.apk` และ `CarLauncher-full-vX.Y.Z.apk` แล้วคำนวณ SHA-256 และขนาดไฟล์:
 ```bash
-sha256sum CarLauncher-safe-v1.5.0.apk CarLauncher-full-v1.5.0.apk
-stat -c '%s %n' CarLauncher-safe-v1.5.0.apk CarLauncher-full-v1.5.0.apk
+sha256sum CarLauncher-safe-v1.6.0.apk CarLauncher-full-v1.6.0.apk
+stat -c '%s %n' CarLauncher-safe-v1.6.0.apk CarLauncher-full-v1.6.0.apk
 ```
 4. สร้าง `version.json` ตามรูปแบบนี้ (ใส่ค่า SHA-256 และขนาดจริงของไฟล์ที่ build):
 ```json
 {
-  "versionCode": 7,
-  "versionName": "1.5.0",
+  "versionCode": 8,
+  "versionName": "1.6.0",
   "releaseNotes": "สิ่งที่เปลี่ยนแปลง",
   "publishedAt": "2026-12-31",
   "apks": {
     "safe": {
-      "fileName": "CarLauncher-safe-v1.5.0.apk",
-      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.5.0/CarLauncher-safe-v1.5.0.apk",
+      "fileName": "CarLauncher-safe-v1.6.0.apk",
+      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.6.0/CarLauncher-safe-v1.6.0.apk",
       "sha256": "<SHA-256 แบบ hex 64 ตัว>",
       "sizeBytes": 1234567
     },
     "full": {
-      "fileName": "CarLauncher-full-v1.5.0.apk",
-      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.5.0/CarLauncher-full-v1.5.0.apk",
+      "fileName": "CarLauncher-full-v1.6.0.apk",
+      "url": "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.6.0/CarLauncher-full-v1.6.0.apk",
       "sha256": "<SHA-256 แบบ hex 64 ตัว>",
       "sizeBytes": 1234567
     }
@@ -173,7 +183,7 @@ adb install -r CarLauncher-safe-v1.2.0.apk
 cd /workspace/car-launcher
 ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:testReleaseUnitTest :app:assembleRelease
 ```
-ไฟล์ Release APK ที่ลงนามแล้วจะอยู่ที่ `app/build/outputs/apk/release/app-release.apk` (และก๊อปปี้ไว้ที่ `releases/v1.5.0/CarLauncher-safe-v1.5.0.apk`)
+ไฟล์ Release APK ที่ลงนามแล้วจะอยู่ที่ `app/build/outputs/apk/release/app-release.apk` (และก๊อปปี้ไว้ที่ `releases/v1.6.0/CarLauncher-safe-v1.6.0.apk`)
 
 
 ## Build รุ่น safe และ full
@@ -185,5 +195,5 @@ ANDROID_HOME=/opt/android-sdk /opt/gradle-8.7/bin/gradle :app:assembleSafeReleas
 - `app/build/outputs/apk/full/release/app-full-release.apk`
 
 ไฟล์ที่คัดลอกไว้ส่งมอบ:
-- `releases/v1.5.0/CarLauncher-safe-v1.5.0.apk`
-- `releases/v1.5.0/CarLauncher-full-v1.5.0.apk`
+- `releases/v1.6.0/CarLauncher-safe-v1.6.0.apk`
+- `releases/v1.6.0/CarLauncher-full-v1.6.0.apk`

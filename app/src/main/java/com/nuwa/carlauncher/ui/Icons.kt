@@ -1,6 +1,7 @@
 package com.nuwa.carlauncher.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -480,6 +481,30 @@ object CarIcons {
                 close()
             }
         }
+    }
+
+    val Pin: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Pin",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.White), pathFillType = PathFillType.EvenOdd) {
+                moveTo(12f, 2f)
+                curveTo(8f, 2f, 5f, 5f, 5f, 9f)
+                curveTo(5f, 14f, 12f, 22f, 12f, 22f)
+                curveTo(12f, 22f, 19f, 14f, 19f, 9f)
+                curveTo(19f, 5f, 16f, 2f, 12f, 2f)
+                close()
+                moveTo(12f, 6.2f)
+                lineTo(14.8f, 9f)
+                lineTo(12f, 11.8f)
+                lineTo(9.2f, 9f)
+                close()
+            }
+        }.build()
     }
 
     val Power: ImageVector by lazy {
