@@ -1172,7 +1172,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val SPEED_TIMEOUT_MS = 8_000L
+        const val SPEED_TIMEOUT_MS = 12_000L
         const val SPEED_WATCH_TICK_MS = 2_000L
         const val DRIVE_TICK_MS = 5_000L
         const val IDLE_TICK_MS = 15_000L

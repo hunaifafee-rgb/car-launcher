@@ -11,6 +11,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
 import java.util.Calendar
@@ -97,7 +98,9 @@ class SystemStatusManager(
     private var networkRegistered = false
     private var locationListening = false
     private var gpsListening = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var currentGpsIntervalMs = AdaptiveGpsPolicy.MOVING_INTERVAL_MS
+    private var pendingIntervalUpdate: Runnable? = null
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -251,14 +254,34 @@ class SystemStatusManager(
     @SuppressLint("MissingPermission")
     fun updateGpsInterval(intervalMs: Long) {
         if (!locationListening || !hasLocationPermission() || intervalMs == currentGpsIntervalMs) return
-        try {
-            currentGpsIntervalMs = intervalMs
-            registerGpsProvider(intervalMs)
-        } catch (_: Exception) {
+        currentGpsIntervalMs = intervalMs
+        pendingIntervalUpdate?.let { mainHandler.removeCallbacks(it) }
+        val task = Runnable {
+            pendingIntervalUpdate = null
+            if (!locationListening || !hasLocationPermission()) return@Runnable
+            try {
+                // On Android 9 (API 28), re-requesting on the same LocationListener replaces
+                // the interval in-place without tearing down the GNSS session or racing inside onLocationChanged.
+                if (runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+                    locationManager.requestLocationUpdates(
+                        LocationManager.GPS_PROVIDER,
+                        currentGpsIntervalMs,
+                        0f,
+                        gpsLocationListener,
+                        Looper.getMainLooper()
+                    )
+                    gpsListening = true
+                }
+            } catch (_: Exception) {
+            }
         }
+        pendingIntervalUpdate = task
+        mainHandler.post(task)
     }
 
     fun stopLocationUpdates() {
+        pendingIntervalUpdate?.let { mainHandler.removeCallbacks(it) }
+        pendingIntervalUpdate = null
         if (!locationListening) return
         try {
             if (gpsListening) locationManager.removeUpdates(gpsLocationListener)
