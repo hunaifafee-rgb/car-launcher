@@ -1,0 +1,57 @@
+name: Emulator Rollback Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/rollback-test
+
+permissions:
+  contents: write
+
+jobs:
+  emulator-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
+
+      - name: Download APKs (published v1.6.1/v1.6.2 + rollback & test-only variants from draft CI assets)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apks
+          curl -fSL -o apks/CarLauncher-safe-v1.6.1.apk \
+            "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.6.1/CarLauncher-safe-v1.6.1.apk"
+          curl -fSL -o apks/CarLauncher-safe-v1.6.2.apk \
+            "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.6.2/CarLauncher-safe-v1.6.2.apk"
+          gh release download ci-rollback-test-assets -R "${{ github.repository }}" -D apks --clobber
+          ls -lh apks/
+          sha256sum apks/*
+
+      - name: Run Android 9 (API 28, 2GB RAM) Rollback Emulator Test Suite
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          profile: Nexus 10
+          ram-size: 2048M
+          disable-animations: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
+          script: python3 ci/run_rollback_tests.py
+
+      - name: Upload test artifacts (logs, JSON summary, screenshots)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-rollback-test-results
+          path: test-artifacts/
+          retention-days: 7
