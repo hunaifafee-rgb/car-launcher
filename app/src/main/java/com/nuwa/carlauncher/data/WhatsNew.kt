@@ -13,10 +13,13 @@ data class WhatsNewRelease(
  */
 object WhatsNew {
     val CURRENT_RELEASE = WhatsNewRelease(
-        versionCode = 9,
-        versionName = "1.6.1",
-        titleThai = "มีอะไรใหม่ใน Car Launcher v1.6.1",
+        versionCode = 11,
+        versionName = "1.6.3-rollback",
+        titleThai = "Car Launcher v1.6.3-rollback — ย้อนกลับเป็นแบบ v1.6.1",
         highlights = listOf(
+            "รุ่นนี้ย้อนกลับไปใช้การทำงานแบบ v1.6.1 ทุกอย่าง หน้าตาและฟีเจอร์เหมือน v1.6.1",
+            "การตั้งค่าเดิมยังอยู่ครบ เช่น ธีม การเตือนความเร็ว แอปโปรด และที่จอดรถ",
+            "ระบบอัปเดตอัตโนมัติยังทำงานเหมือนเดิม และรับรุ่นถัดไปได้ตามปกติ",
             "อัปเดตให้เอง: โหลดรุ่นใหม่ไว้ให้ Android 12 ขึ้นไปติดตั้งเองได้ รุ่นเก่ากว่านั้นแตะยืนยัน 1 ครั้งตอนจอด",
             "ปุ่ม YouTube ไม่มีโฆษณา เปิด Pure Tuber จาก Play Store เป็นแอปหลัก",
             "หน้าแรกใหม่แนว iOS: ปุ่ม YouTube ไม่มีโฆษณาและแผงเสียงอยู่เด่นด้านบน แตะเปลี่ยนโทนเสียงได้ทันที",

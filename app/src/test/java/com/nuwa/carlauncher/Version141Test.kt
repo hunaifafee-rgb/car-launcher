@@ -133,10 +133,10 @@ class Version141Test {
     }
 
     @Test fun whatsNewVersion141() {
-        assertEquals(9, WhatsNew.CURRENT_RELEASE.versionCode)
-        assertEquals("1.6.1", WhatsNew.CURRENT_RELEASE.versionName)
+        assertEquals(11, WhatsNew.CURRENT_RELEASE.versionCode)
+        assertEquals("1.6.3-rollback", WhatsNew.CURRENT_RELEASE.versionName)
         assertTrue(WhatsNew.shouldShowWhatsNew(7, WhatsNew.CURRENT_RELEASE.versionCode))
-        assertFalse(WhatsNew.shouldShowWhatsNew(9, WhatsNew.CURRENT_RELEASE.versionCode))
+        assertFalse(WhatsNew.shouldShowWhatsNew(11, WhatsNew.CURRENT_RELEASE.versionCode))
         assertTrue(WhatsNew.CURRENT_RELEASE.highlights.any { it.contains("โหมดขับ") })
     }
 }

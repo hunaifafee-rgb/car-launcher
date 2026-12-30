@@ -21,8 +21,8 @@ android {
         applicationId = "com.nuwa.carlauncher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "1.6.1"
+        versionCode = 11
+        versionName = "1.6.3-rollback"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
