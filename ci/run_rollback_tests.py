@@ -334,6 +334,26 @@ def setup_start(apk, expect_vc):
     return res, vc, vn
 
 
+def set_settings_checked(tag, theme_label="กลางคืน", speed_label="90"):
+    """Open settings, choose Night theme + speed alert, retrying when a UI dump comes back empty; verify via prefs."""
+    tapped_all = []
+    opened_any = False
+    prefs = {}
+    for attempt in range(4):
+        ok_open, tapped = change_settings_via_ui(f"{tag}_try{attempt}", theme_label=theme_label, speed_label=speed_label)
+        opened_any = opened_any or ok_open
+        tapped_all.append(tapped)
+        time.sleep(1)
+        prefs = parse_prefs_map(get_prefs_xml())
+        print(f"[{tag}] settings attempt {attempt}: opened={ok_open} tapped={tapped} theme={prefs.get('theme_mode')} speed={prefs.get('speed_alert_limit_kmh')}", flush=True)
+        if prefs.get("theme_mode") == "night" and prefs.get("speed_alert_limit_kmh") == speed_label:
+            break
+        # make sure any dialog is closed before retrying
+        sh("input keyevent KEYCODE_BACK")
+        time.sleep(1)
+    return opened_any, tapped_all, prefs
+
+
 def rollback_inapp(label, start_apk, target_apk, start_vc, target_vc, target_vname, served_vjson=None):
     print(f"\n========== IN-APP UPDATER {label}: {start_vc} -> {target_vc} ({target_vname}) ==========", flush=True)
     adb("logcat", "-c")
@@ -357,7 +377,7 @@ def rollback_inapp(label, start_apk, target_apk, start_vc, target_vc, target_vna
 
     res, vc0, vn0 = setup_start(start_apk, start_vc)
     screenshot(f"{label}_start_home")
-    ok_open, tapped = change_settings_via_ui(label, theme_label="กลางคืน", speed_label="90")
+    ok_open, tapped, _ = set_settings_checked(label, theme_label="กลางคืน", speed_label="90")
     prefs_before_xml = get_prefs_xml()
     (OUT / f"{label}_prefs_before.xml").write_text(prefs_before_xml, encoding="utf-8")
     prefs_before = parse_prefs_map(prefs_before_xml)
@@ -470,7 +490,7 @@ def rollback_adb(label, start_apk, rollback_apk):
     adb("logcat", "-c")
     res0, vc0, vn0 = setup_start(start_apk, 10)
     screenshot(f"{label}_start_home")
-    ok_open, tapped = change_settings_via_ui(label, theme_label="กลางคืน", speed_label="90")
+    ok_open, tapped, _ = set_settings_checked(label, theme_label="กลางคืน", speed_label="90")
     prefs_before_xml = get_prefs_xml()
     (OUT / f"{label}_prefs_before.xml").write_text(prefs_before_xml, encoding="utf-8")
     prefs_before = parse_prefs_map(prefs_before_xml)
