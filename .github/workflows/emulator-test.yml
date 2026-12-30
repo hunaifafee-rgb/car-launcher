@@ -30,7 +30,7 @@ jobs:
           mkdir -p apks
           curl -fSL -o apks/CarLauncher-safe-v1.6.1.apk \
             "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.6.1/CarLauncher-safe-v1.6.1.apk"
-          gh release download ci-test-assets-v162 -R "${{ github.repository }}" -D apks
+          gh release download v1.6.2 -R "${{ github.repository }}" -p "CarLauncher-safe-v1.6.2.apk" -D apks
           ls -lh apks/
           sha256sum apks/*.apk
 
@@ -50,6 +50,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-test-v162-perf-run2
+          name: emulator-test-v162-perf-run3-gpsfix
           path: test-artifacts/
           retention-days: 7
