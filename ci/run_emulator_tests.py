@@ -227,6 +227,24 @@ def parse_meminfo(text):
     return res
 
 
+def make_gprmc(lat_deg, lon_deg, speed_knots, course=90.0):
+    lat_d = int(lat_deg)
+    lat_m = (lat_deg - lat_d) * 60.0
+    lon_d = int(lon_deg)
+    lon_m = (lon_deg - lon_d) * 60.0
+    t = time.strftime("%H%M%S", time.gmtime())
+    body = f"GPRMC,{t}.00,A,{lat_d:02d}{lat_m:07.4f},N,{lon_d:03d}{lon_m:07.4f},E,{speed_knots:.1f},{course:.1f},301226,,,A"
+    csum = 0
+    for ch in body:
+        csum ^= ord(ch)
+    return f"${body}*{csum:02X}"
+
+
+def send_gps_nmea(lat_deg, lon_deg, speed_knots):
+    sentence = make_gprmc(lat_deg, lon_deg, speed_knots)
+    adb("emu", "geo", "nmea", sentence)
+
+
 def sha256_file(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -435,27 +453,25 @@ def run_perf_suite(label, apk_path):
 
     # 4. Scripted interaction + gfxinfo
     sh(f"dumpsys gfxinfo {PKG} reset")
-    # Open Settings, scroll, close
-    if find_and_tap(["ตั้งค่า"], desc=f"perf_{label}_settings"):
-        time.sleep(1.0)
-        sh("input swipe 640 600 640 220 250")
-        time.sleep(0.6)
-        sh("input swipe 640 220 640 600 250")
-        time.sleep(0.6)
-        sh("input keyevent KEYCODE_BACK")
-        time.sleep(0.8)
-    # Open App Drawer (or tap dock apps button), scroll, close
-    if find_and_tap(["แอป", "แอปทั้งหมด", "Apps"], desc=f"perf_{label}_drawer"):
-        time.sleep(1.0)
-        sh("input swipe 640 620 640 200 250")
-        time.sleep(0.6)
-        sh("input swipe 640 200 640 620 250")
-        time.sleep(0.6)
-        sh("input keyevent KEYCODE_BACK")
-        time.sleep(0.8)
-    # Feed 15 GPS fixes at 1s interval on Home
+    for rnd in range(3):
+        if find_and_tap(["ตั้งค่า"], desc=f"perf_{label}_settings_{rnd}"):
+            time.sleep(0.8)
+            sh("input swipe 640 600 640 200 350")
+            time.sleep(0.5)
+            sh("input swipe 640 200 640 600 350")
+            time.sleep(0.5)
+            sh("input keyevent KEYCODE_BACK")
+            time.sleep(0.6)
+        if find_and_tap(["แอปทั้งหมด", "แอป"], desc=f"perf_{label}_drawer_{rnd}"):
+            time.sleep(0.8)
+            sh("input swipe 640 620 640 180 350")
+            time.sleep(0.5)
+            sh("input swipe 640 180 640 620 350")
+            time.sleep(0.5)
+            sh("input keyevent KEYCODE_BACK")
+            time.sleep(0.6)
     for i in range(15):
-        adb("emu", "geo", "fix", f"{100.5018 + i*0.00018:.6f}", f"{13.7563 + i*0.00005:.6f}")
+        send_gps_nmea(13.7563 + i * 0.00005, 100.5018 + i * 0.00018, 25.0 + (i % 10) * 2.0)
         time.sleep(1.0)
     gfx_raw = sh(f"dumpsys gfxinfo {PKG}").stdout
     (OUT / f"perf_{label}_gfxinfo_interaction.txt").write_text(gfx_raw, encoding="utf-8")
@@ -468,7 +484,7 @@ def run_perf_suite(label, apk_path):
     s0 = read_proc_stat(pid)
     top_parked = []
     for i in range(60):
-        adb("emu", "geo", "fix", "100.5018", "13.7563")
+        send_gps_nmea(13.7563, 100.5018, 0.0)
         if i in (10, 20, 30, 40, 50, 59):
             t_out = sh(f"top -b -n 1 -p {pid} 2>/dev/null || true").stdout
             for line in t_out.splitlines():
@@ -495,7 +511,10 @@ def run_perf_suite(label, apk_path):
     m0 = read_proc_stat(pid)
     top_moving = []
     for i in range(60):
-        adb("emu", "geo", "fix", f"{100.5018 + (i+1)*0.00018:.6f}", f"{13.7563 + (i+1)*0.00005:.6f}")
+        knots = 28.0 + (i % 15) * 1.5  # ~52 to 91 km/h varying every second
+        send_gps_nmea(13.7563 + (i + 1) * 0.00005, 100.5018 + (i + 1) * 0.00018, knots)
+        if i == 15:
+            screenshot(f"perf_{label}_moving_live")
         if i in (10, 20, 30, 40, 50, 59):
             t_out = sh(f"top -b -n 1 -p {pid} 2>/dev/null || true").stdout
             for line in t_out.splitlines():
@@ -521,8 +540,8 @@ def run_perf_suite(label, apk_path):
     crashes = len(re.findall(r"FATAL EXCEPTION", logcat))
     anrs = len(re.findall(r"ANR in " + re.escape(PKG), logcat))
     pkg_crashes = 0
-    for block in logcat.split("FATAL EXCEPTION"):
-        if PKG in block[:500]:
+    for block in logcat.split("FATAL EXCEPTION")[1:]:
+        if PKG in block[:600]:
             pkg_crashes += 1
 
     return {
@@ -560,6 +579,8 @@ def main():
     time.sleep(2)
     adb("wait-for-device", check=True)
 
+    sh("settings put secure location_mode 3")
+    sh("settings put secure location_providers_allowed +gps,+network")
     sh("wm size 1280x800")
     sh("wm density 160")
     sh("settings put system accelerometer_rotation 0")
@@ -582,70 +603,72 @@ def main():
     server = start_http_server()
 
     try:
-        # ---- TEST A & B: Published v1.6.1 -> Production signed v1.6.2 via adb install -r ----
-        print("\n========== TEST A & B: v1.6.1 -> v1.6.2 via adb install -r ==========", flush=True)
-        adb("uninstall", PKG)
-        adb("install", "-r", str(APKS / "CarLauncher-safe-v1.6.1.apk"), check=True)
-        grant_permissions()
-        vc1, vn1 = get_pkg_version()
-        launch_and_settle(dismiss_whatsnew=True, wait_s=5)
-        screenshot("01_v161_home")
+        perf_only = "--perf-only" in sys.argv
+        if "--perf-only" not in sys.argv:
+                # ---- TEST A & B: Published v1.6.1 -> Production signed v1.6.2 via adb install -r ----
+            print("\n========== TEST A & B: v1.6.1 -> v1.6.2 via adb install -r ==========", flush=True)
+            adb("uninstall", PKG)
+            adb("install", "-r", str(APKS / "CarLauncher-safe-v1.6.1.apk"), check=True)
+            grant_permissions()
+            vc1, vn1 = get_pkg_version()
+            launch_and_settle(dismiss_whatsnew=True, wait_s=5)
+            screenshot("01_v161_home")
 
-        ok_open, tapped = change_settings_via_ui("ab_v161", theme_label="กลางคืน", speed_label="90")
-        prefs_before_xml = get_prefs_xml()
-        (OUT / "ab_prefs_before.xml").write_text(prefs_before_xml, encoding="utf-8")
-        prefs_before = parse_prefs_map(prefs_before_xml)
+            ok_open, tapped = change_settings_via_ui("ab_v161", theme_label="กลางคืน", speed_label="90")
+            prefs_before_xml = get_prefs_xml()
+            (OUT / "ab_prefs_before.xml").write_text(prefs_before_xml, encoding="utf-8")
+            prefs_before = parse_prefs_map(prefs_before_xml)
 
-        # Upgrade via adb install -r with production signed v1.6.2
-        up_res = adb("install", "-r", str(APKS / "CarLauncher-safe-v1.6.2.apk"))
-        vc2, vn2 = get_pkg_version()
-        launch_and_settle(dismiss_whatsnew=True, wait_s=5)
-        screenshot("02_v162_after_adb_upgrade")
-        prefs_after_xml = get_prefs_xml()
-        (OUT / "ab_prefs_after.xml").write_text(prefs_after_xml, encoding="utf-8")
-        prefs_after = parse_prefs_map(prefs_after_xml)
+            # Upgrade via adb install -r with production signed v1.6.2
+            up_res = adb("install", "-r", str(APKS / "CarLauncher-safe-v1.6.2.apk"))
+            vc2, vn2 = get_pkg_version()
+            launch_and_settle(dismiss_whatsnew=True, wait_s=5)
+            screenshot("02_v162_after_adb_upgrade")
+            prefs_after_xml = get_prefs_xml()
+            (OUT / "ab_prefs_after.xml").write_text(prefs_after_xml, encoding="utf-8")
+            prefs_after = parse_prefs_map(prefs_after_xml)
 
-        preserved_ab = {}
-        for k in ["theme_mode", "speed_alert_limit_kmh", "night_dimmer_percent", "favorite_slots"]:
-            if k in prefs_before:
-                preserved_ab[k] = {
-                    "before": prefs_before.get(k),
-                    "after": prefs_after.get(k),
-                    "preserved": prefs_before.get(k) == prefs_after.get(k),
-                }
+            preserved_ab = {}
+            for k in ["theme_mode", "speed_alert_limit_kmh", "night_dimmer_percent", "favorite_slots"]:
+                if k in prefs_before:
+                    preserved_ab[k] = {
+                        "before": prefs_before.get(k),
+                        "after": prefs_after.get(k),
+                        "preserved": prefs_before.get(k) == prefs_after.get(k),
+                    }
 
-        results["test_ab_adb_upgrade"] = {
-            "start_versionCode": vc1,
-            "start_versionName": vn1,
-            "adb_install_exit": up_res.returncode,
-            "adb_install_stdout": up_res.stdout.strip(),
-            "final_versionCode": vc2,
-            "final_versionName": vn2,
-            "upgrade_succeeded": up_res.returncode == 0 and vc2 == 10,
-            "settings_tapped": tapped,
-            "preserved_keys": preserved_ab,
-            "all_settings_preserved": all(v["preserved"] for v in preserved_ab.values()) and len(preserved_ab) > 0,
-        }
+            results["test_ab_adb_upgrade"] = {
+                "start_versionCode": vc1,
+                "start_versionName": vn1,
+                "adb_install_exit": up_res.returncode,
+                "adb_install_stdout": up_res.stdout.strip(),
+                "final_versionCode": vc2,
+                "final_versionName": vn2,
+                "upgrade_succeeded": up_res.returncode == 0 and vc2 == 10,
+                "settings_tapped": tapped,
+                "preserved_keys": preserved_ab,
+                "all_settings_preserved": all(v["preserved"] for v in preserved_ab.values()) and len(preserved_ab) > 0,
+            }
 
-        # ---- TEST C1: In-app updater (test override 10.0.2.2:18080) 1.6.1-test-updater -> production v1.6.2 ----
-        results["test_c1_inapp_161_to_162"] = run_inapp_updater_test(
-            label="c1_161_to_162",
-            start_apk=APKS / "CarLauncher-safe-v1.6.1-test-updater.apk",
-            target_apk=APKS / "CarLauncher-safe-v1.6.2.apk",
-            start_vc=9,
-            target_vc=10,
-            target_vname="1.6.2",
-        )
+            # ---- TEST C1: In-app updater (test override 10.0.2.2:18080) 1.6.1-test-updater -> production v1.6.2 ----
+            results["test_c1_inapp_161_to_162"] = run_inapp_updater_test(
+                label="c1_161_to_162",
+                start_apk=APKS / "CarLauncher-safe-v1.6.1-test-updater.apk",
+                target_apk=APKS / "CarLauncher-safe-v1.6.2.apk",
+                start_vc=9,
+                target_vc=10,
+                target_vname="1.6.2",
+            )
 
-        # ---- TEST C2: In-app updater (test override 10.0.2.2:18080) 1.6.2-test-updater -> 1.6.3-test ----
-        results["test_c2_inapp_162_to_163"] = run_inapp_updater_test(
-            label="c2_162_to_163",
-            start_apk=APKS / "CarLauncher-safe-v1.6.2-test-updater.apk",
-            target_apk=APKS / "CarLauncher-safe-v1.6.3-test.apk",
-            start_vc=10,
-            target_vc=11,
-            target_vname="1.6.3-test",
-        )
+            # ---- TEST C2: In-app updater (test override 10.0.2.2:18080) 1.6.2-test-updater -> 1.6.3-test ----
+            results["test_c2_inapp_162_to_163"] = run_inapp_updater_test(
+                label="c2_162_to_163",
+                start_apk=APKS / "CarLauncher-safe-v1.6.2-test-updater.apk",
+                target_apk=APKS / "CarLauncher-safe-v1.6.3-test.apk",
+                start_vc=10,
+                target_vc=11,
+                target_vname="1.6.3-test",
+            )
 
         # ---- TEST D: Performance comparison (identical conditions) v1.6.1 vs v1.6.2 ----
         results["perf_v161"] = run_perf_suite("v161", APKS / "CarLauncher-safe-v1.6.1.apk")

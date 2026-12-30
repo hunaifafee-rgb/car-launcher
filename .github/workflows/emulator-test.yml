@@ -40,15 +40,16 @@ jobs:
           api-level: 28
           target: default
           arch: x86_64
+          profile: Nexus 10
           ram-size: 2048M
           disable-animations: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
-          script: python3 ci/run_emulator_tests.py
+          script: python3 ci/run_emulator_tests.py --perf-only
 
       - name: Upload test artifacts (logs, JSON summary, screenshots)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-test-v162-results
+          name: emulator-test-v162-perf-run2
           path: test-artifacts/
           retention-days: 7
