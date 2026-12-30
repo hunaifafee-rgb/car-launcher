@@ -54,7 +54,7 @@ import kotlin.math.sin
  */
 @Composable
 fun SpeedometerArcCard(
-    speedKmh: Int?,
+    speedProvider: () -> Int?,
     speedAlertLimitKmh: Int,
     hasLocationPermission: Boolean,
     isNightActive: Boolean,
@@ -65,6 +65,7 @@ fun SpeedometerArcCard(
     onOpenCarSpot: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val speedKmh = speedProvider()
     val isOverLimit = SpeedAlert.isOverSpeedLimit(speedKmh, speedAlertLimitKmh)
     GlassCard(
         isNightActive = isNightActive,

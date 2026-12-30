@@ -96,6 +96,8 @@ class SystemStatusManager(
 
     private var networkRegistered = false
     private var locationListening = false
+    private var gpsListening = false
+    private var currentGpsIntervalMs = AdaptiveGpsPolicy.MOVING_INTERVAL_MS
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -111,7 +113,18 @@ class SystemStatusManager(
         }
     }
 
-    private val locationListener = object : LocationListener {
+    private val gpsLocationListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            onLocationChanged(location, true)
+        }
+
+        @Deprecated("Deprecated in Android API 29")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
+    }
+
+    private val networkLocationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             onLocationChanged(location, true)
         }
@@ -196,22 +209,14 @@ class SystemStatusManager(
                     if (last != null) onLocationChanged(last, false)
                 }
             }
-            if (runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
-                locationManager.requestLocationUpdates(
-                    LocationManager.GPS_PROVIDER,
-                    1500L,
-                    // 0 m: with a distance filter no fix arrives once the car stops, freezing the last speed.
-                    0f,
-                    locationListener,
-                    Looper.getMainLooper()
-                )
-            }
+            currentGpsIntervalMs = AdaptiveGpsPolicy.MOVING_INTERVAL_MS
+            registerGpsProvider(currentGpsIntervalMs)
             if (runCatching { locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)) {
                 locationManager.requestLocationUpdates(
                     LocationManager.NETWORK_PROVIDER,
-                    15000L,
-                    50f,
-                    locationListener,
+                    30_000L,
+                    100f,
+                    networkLocationListener,
                     Looper.getMainLooper()
                 )
             }
@@ -221,12 +226,46 @@ class SystemStatusManager(
         }
     }
 
+    @SuppressLint("MissingPermission")
+    private fun registerGpsProvider(intervalMs: Long) {
+        if (gpsListening) {
+            runCatching { locationManager.removeUpdates(gpsLocationListener) }
+            gpsListening = false
+        }
+        if (runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) {
+            locationManager.requestLocationUpdates(
+                LocationManager.GPS_PROVIDER,
+                intervalMs,
+                // 0 m: with a distance filter no fix arrives once the car stops, freezing the last speed.
+                0f,
+                gpsLocationListener,
+                Looper.getMainLooper()
+            )
+            gpsListening = true
+        }
+    }
+
+    /**
+     * Switches GPS polling interval (e.g. 1.5 s moving <-> 5 s parked) without duplicate listeners.
+     */
+    @SuppressLint("MissingPermission")
+    fun updateGpsInterval(intervalMs: Long) {
+        if (!locationListening || !hasLocationPermission() || intervalMs == currentGpsIntervalMs) return
+        try {
+            currentGpsIntervalMs = intervalMs
+            registerGpsProvider(intervalMs)
+        } catch (_: Exception) {
+        }
+    }
+
     fun stopLocationUpdates() {
         if (!locationListening) return
         try {
-            locationManager.removeUpdates(locationListener)
+            if (gpsListening) locationManager.removeUpdates(gpsLocationListener)
+            locationManager.removeUpdates(networkLocationListener)
         } catch (_: Exception) {
         } finally {
+            gpsListening = false
             locationListening = false
         }
     }

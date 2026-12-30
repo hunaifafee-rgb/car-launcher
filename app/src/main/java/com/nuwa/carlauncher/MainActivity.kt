@@ -12,9 +12,11 @@ import android.location.Location
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.net.Uri
+import android.content.ComponentCallbacks2
 import android.os.Build
 import androidx.lifecycle.Lifecycle
 import android.os.Bundle
+import android.os.StrictMode
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
@@ -31,8 +33,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import com.nuwa.carlauncher.data.AdaptiveGpsPolicy
 import com.nuwa.carlauncher.data.AppRepository
+import com.nuwa.carlauncher.data.BackoffPolicy
 import com.nuwa.carlauncher.data.CarSpot
+import com.nuwa.carlauncher.data.CarSpotPolicy
+import com.nuwa.carlauncher.data.MemoryBudget
 import com.nuwa.carlauncher.data.DashboardFormatters
 import com.nuwa.carlauncher.data.DriveModeTracker
 import com.nuwa.carlauncher.data.FavoriteSlotsCodec
@@ -77,6 +83,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateClient: UpdateClient
 
     private var uiState by mutableStateOf(LauncherUiState())
+    // Isolated from uiState so GPS speed updates ONLY recompose SpeedometerArcCard / SpeedGauge.
+    private var liveSpeedKmh by mutableStateOf<Int?>(null)
     private var showDrawer by mutableStateOf(false)
     private var showWhatsNew by mutableStateOf(false)
     private var showCockpitSettings by mutableStateOf(false)
@@ -89,20 +97,24 @@ class MainActivity : ComponentActivity() {
     private lateinit var carVolume: CarVolume
     private lateinit var speedVolume: SpeedVolumeController
     private val driveMode = DriveModeTracker()
+    private val gpsPolicy = AdaptiveGpsPolicy()
+    private val updateBackoff = BackoffPolicy(UPDATE_RETRY_MS, UPDATE_RETRY_MAX_MS)
     private var driveTickJob: Job? = null
     private var carSpot by mutableStateOf<CarSpot?>(null)
     private var savedSpot: CarSpot? = null
     private var savedSpotAtMs = 0L
-    private var speedTimeoutJob: Job? = null
+    private var wasMovingForSpot = false
+    private var lastSpeedFixElapsedMs = 0L
     private var weatherJob: Job? = null
-    private var lastWeatherAttemptMs: Long? = null
+    private var reloadAppsJob: Job? = null
+    private var updatePromptJob: Job? = null
+    private var silentInstallJob: Job? = null
     private var autoPlayTriggered = false
     private var timeReceiverRegistered = false
     private var packageReceiverRegistered = false
     private var lastNonZeroVolume = 5
     private var lastNonZeroDimmer = 35
     private var autoUpdateJob: Job? = null
-    private var updateRetryAtMs = 0L
     private var stoppedSinceMs: Long? = null
 
     private val locationPermissionLauncher = registerForActivityResult(
@@ -212,6 +224,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.DEBUG) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+                    .penaltyLog()
+                    .build()
+            )
+        }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         @Suppress("DEPRECATION")
@@ -248,14 +270,21 @@ class MainActivity : ComponentActivity() {
             context = this,
             onNetworkChanged = { net ->
                 runOnUiThread {
-                    uiState = uiState.copy(networkState = net)
-                    // Wi-Fi often connects long after the head unit has started.
-                    if (net.isOnline && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) maybeRunAutoUpdateCheck()
+                    if (uiState.networkState != net) {
+                        uiState = uiState.copy(networkState = net)
+                    }
+                    if (net.isOnline) {
+                        weatherService.resetBackoff()
+                        updateBackoff.reset()
+                        // Wi-Fi often connects long after the head unit has started.
+                        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) maybeRunAutoUpdateCheck()
+                    }
                 }
             },
             onLocationChanged = { location, isLive ->
                 val speedMps = if (isLive && location.hasSpeed()) location.speed else null
-                if (speedMps != null) onSpeed(speedMps)
+                val accuracyM = if (location.hasAccuracy()) location.accuracy else null
+                if (speedMps != null) onSpeed(speedMps, accuracyM)
                 rememberCarSpot(location, isLive)
                 refreshWeather(location.latitude, location.longitude)
             }
@@ -263,7 +292,9 @@ class MainActivity : ComponentActivity() {
 
         mediaManager = MediaControllerManager(this) { mediaState ->
             runOnUiThread {
-                uiState = uiState.copy(media = mediaState)
+                if (uiState.media != mediaState) {
+                    uiState = uiState.copy(media = mediaState)
+                }
             }
         }
 
@@ -276,7 +307,7 @@ class MainActivity : ComponentActivity() {
             speedKmh = null,
             speedText = DashboardFormatters.formatSpeedKmh(null),
             hasLocationPermission = statusManager.hasLocationPermission(),
-            weather = weatherService.getValidCachedWeather(),
+            weather = weatherService.getValidCachedWeather() ?: weatherService.getLastKnownWeather(),
             favoriteSlots = prefs.getFavoriteSlots(),
             hiddenPackages = prefs.getHiddenPackages(),
             autoPlayMusic = prefs.isAutoPlayMusic(),
@@ -431,6 +462,7 @@ class MainActivity : ComponentActivity() {
                     syncVolumeState()
                 },
                 onVolumeChanged = { syncVolumeState() },
+                speedProvider = { liveSpeedKmh },
                 toneController = toneController,
                 onSetNavigationApp = { pkg ->
                     prefs.setNavigationPackage(pkg)
@@ -458,30 +490,51 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Package broadcasts are not received while the launcher is stopped (e.g. during installation).
+        // Only reload installed apps if packages actually changed while the launcher was stopped.
         val firstResume = !hasResumedOnce
-        if (hasResumedOnce) reloadInstalledApps()
+        if (hasResumedOnce && (uiState.installedApps.isEmpty() || appRepository.hasPackagesChangedSinceLastCheck())) {
+            appRepository.clearIconCache()
+            reloadInstalledApps()
+        }
         hasResumedOnce = true
         stoppedSinceMs = null
+        gpsPolicy.reset()
         refreshClockAndTheme()
         speedVolume.recover()
         syncVolumeState()
         toneController.restoreSaved()
         val hasLoc = statusManager.hasLocationPermission()
-        uiState = uiState.copy(
-            hasLocationPermission = hasLoc,
-            isDefaultHome = checkIsDefaultHome()
-        )
+        val isDefault = checkIsDefaultHome()
+        if (uiState.hasLocationPermission != hasLoc || uiState.isDefaultHome != isDefault) {
+            uiState = uiState.copy(
+                hasLocationPermission = hasLoc,
+                isDefaultHome = isDefault
+            )
+        }
         if (hasLoc) {
             statusManager.startLocationUpdates()
         }
+        driveTickJob?.cancel()
         driveTickJob = lifecycleScope.launch {
-            // Without GPS fixes nothing else would notice that the car has been standing still.
+            // Handles speed signal timeout, drive-mode idle exit, and parked auto-update prompts
+            // with adaptive cadence so a parked idle screen uses minimal CPU.
             while (true) {
-                delay(DRIVE_TICK_MS)
-                val speed = uiState.speedKmh
-                if (speed == null || speed <= DriveModeTracker.STOPPED_KMH) updateDriveMode(speed)
-                promptUpdateWhenParked(speed)
+                val speed = liveSpeedKmh
+                val now = SystemClock.elapsedRealtime()
+                if (speed != null && lastSpeedFixElapsedMs > 0L && now - lastSpeedFixElapsedMs >= SPEED_TIMEOUT_MS) {
+                    clearSpeed()
+                }
+                val currentSpeed = liveSpeedKmh
+                if (currentSpeed == null || currentSpeed <= DriveModeTracker.STOPPED_KMH) {
+                    updateDriveMode(currentSpeed)
+                }
+                promptUpdateWhenParked(currentSpeed)
+                val nextDelay = when {
+                    (liveSpeedKmh ?: 0) > DriveModeTracker.STOPPED_KMH -> SPEED_WATCH_TICK_MS
+                    liveSpeedKmh != null || uiState.driveMode || hasPendingUpdatePrompt() -> DRIVE_TICK_MS
+                    else -> IDLE_TICK_MS
+                }
+                delay(nextDelay)
             }
         }
         mediaManager.refresh()
@@ -496,10 +549,32 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         driveTickJob?.cancel()
+        driveTickJob = null
+        updatePromptJob?.cancel()
+        updatePromptJob = null
         statusManager.stopLocationUpdates()
+        gpsPolicy.reset()
         clearSpeed()
         speedVolume.undo()
         saveCarSpot()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
+                appRepository.trimIconCache(0)
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> {
+                appRepository.trimIconCache(MemoryBudget.TRIM_MODERATE_ICON_CACHE_SIZE)
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
+                appRepository.trimIconCache(MemoryBudget.TRIM_MODERATE_ICON_CACHE_SIZE)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -528,12 +603,18 @@ class MainActivity : ComponentActivity() {
         mediaManager.stop()
     }
 
-    private fun onSpeed(speedMps: Float) {
+    private fun onSpeed(speedMps: Float, accuracyM: Float?) {
         val kmh = DashboardFormatters.speedMpsToKmh(speedMps) ?: return
-        uiState = uiState.copy(speedKmh = kmh, speedText = DashboardFormatters.formatSpeedKmh(speedMps))
-        restartSpeedTimeout()
+        if (!AdaptiveGpsPolicy.isAcceptableSpeedFix(accuracyM, kmh)) return
+        val now = SystemClock.elapsedRealtime()
+        lastSpeedFixElapsedMs = now
+        val desiredInterval = gpsPolicy.onSpeedFix(kmh, now)
+        statusManager.updateGpsInterval(desiredInterval)
+        if (AdaptiveGpsPolicy.shouldEmitSpeed(liveSpeedKmh, kmh)) {
+            liveSpeedKmh = kmh
+        }
         updateDriveMode(kmh)
-        if (!uiState.volumeViaMcu) {
+        if (!uiState.volumeViaMcu && uiState.speedVolumeLevel != SpeedVolumeLevel.OFF) {
             val before = carVolume.streamVolume
             speedVolume.onSpeed(kmh, uiState.speedVolumeLevel)
             if (carVolume.streamVolume != before) syncVolumeState()
@@ -566,10 +647,13 @@ class MainActivity : ComponentActivity() {
         val spot = CarSpot(location.latitude, location.longitude, location.time, accuracy)
         if (carSpot?.shouldBeReplacedBy(spot, isLive) == false) return
         carSpot = spot
-        // The unit may lose power without warning, so save when stopping and now and then on the way.
-        val stopped = (uiState.speedKmh ?: 0) <= DriveModeTracker.STOPPED_KMH
-        val moved = savedSpot?.let { it.distanceTo(spot) > SPOT_SAVE_DISTANCE_M } ?: true
-        if (moved && (stopped || SystemClock.elapsedRealtime() - savedSpotAtMs > SPOT_SAVE_MS)) saveCarSpot()
+        val stopped = (liveSpeedKmh ?: 0) <= DriveModeTracker.STOPPED_KMH
+        val transitionedToStopped = wasMovingForSpot && stopped
+        wasMovingForSpot = !stopped
+        val now = SystemClock.elapsedRealtime()
+        if (CarSpotPolicy.shouldSave(spot, savedSpot, stopped, transitionedToStopped, now, savedSpotAtMs)) {
+            saveCarSpot()
+        }
     }
 
     private fun saveCarSpot() {
@@ -580,32 +664,32 @@ class MainActivity : ComponentActivity() {
         prefs.carSpot = spot
     }
 
-    /** Without a fresh GPS speed (tunnel, lost signal) show "—" instead of a frozen number. */
-    private fun restartSpeedTimeout() {
-        speedTimeoutJob?.cancel()
-        speedTimeoutJob = lifecycleScope.launch {
-            delay(SPEED_TIMEOUT_MS)
-            clearSpeed()
+    private fun clearSpeed() {
+        lastSpeedFixElapsedMs = 0L
+        if (liveSpeedKmh != null) {
+            liveSpeedKmh = null
         }
     }
 
-    private fun clearSpeed() {
-        speedTimeoutJob?.cancel()
-        uiState = uiState.copy(
-            speedKmh = null,
-            speedText = DashboardFormatters.formatSpeedKmh(null)
-        )
-    }
-
-    /** Location fixes arrive every 1.5 s, so allow one request at a time and space out retries. */
+    /** Pure-memory cache + backoff gate prevents coroutine & SharedPreferences churn on GPS fixes. */
     private fun refreshWeather(lat: Double, lon: Double) {
         if (!uiState.networkState.isOnline || weatherJob?.isActive == true) return
-        val now = SystemClock.elapsedRealtime()
-        if (lastWeatherAttemptMs?.let { now - it < WEATHER_RETRY_MS } == true) return
-        lastWeatherAttemptMs = now
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+        if (!weatherService.shouldAttemptFetch(lat, lon, isOnline = true, nowWallMs = nowWall, nowElapsedMs = nowElapsed)) {
+            return
+        }
         weatherJob = lifecycleScope.launch {
-            val weather = weatherService.fetchIfNeeded(lat = lat, lon = lon, isOnline = true)
-            if (weather != null) uiState = uiState.copy(weather = weather)
+            val weather = weatherService.fetchIfNeeded(
+                lat = lat,
+                lon = lon,
+                isOnline = true,
+                nowMs = nowWall,
+                nowElapsedMs = nowElapsed
+            )
+            if (weather != null && weather != uiState.weather) {
+                uiState = uiState.copy(weather = weather)
+            }
         }
     }
 
@@ -652,12 +736,22 @@ class MainActivity : ComponentActivity() {
     private fun syncVolumeState() {
         val cur = carVolume.streamVolume
         if (cur > 0) lastNonZeroVolume = cur
-        uiState = uiState.copy(
-            volumePercent = carVolume.percent(),
-            isMuted = cur == 0,
-            volumeViaMcu = carVolume.isMcuControlled,
-            volumeForcedToMcu = carVolume.forceMcu
-        )
+        val pct = carVolume.percent()
+        val muted = cur == 0
+        val viaMcu = carVolume.isMcuControlled
+        val forcedMcu = carVolume.forceMcu
+        if (uiState.volumePercent != pct ||
+            uiState.isMuted != muted ||
+            uiState.volumeViaMcu != viaMcu ||
+            uiState.volumeForcedToMcu != forcedMcu
+        ) {
+            uiState = uiState.copy(
+                volumePercent = pct,
+                isMuted = muted,
+                volumeViaMcu = viaMcu,
+                volumeForcedToMcu = forcedMcu
+            )
+        }
     }
 
     private fun adjustVolumeStep(up: Boolean) {
@@ -700,21 +794,24 @@ class MainActivity : ComponentActivity() {
             prefs.getReadyApkVersionCode() != prefs.getDismissedUpdateVersionCode()
         val lastCheckMs = if (readyIsWaiting) 0L else prefs.getLastUpdateCheckMs()
         if (!UpdateChecker.shouldAutoCheck(prefs.isAutoCheckUpdates(), lastCheckMs, nowMs)) return
-        if (SystemClock.elapsedRealtime() < updateRetryAtMs) return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (!updateBackoff.canAttempt(nowElapsed)) return
         val net = statusManager.readCurrentNetworkState()
         if (!net.isOnline) return
 
-        updateRetryAtMs = SystemClock.elapsedRealtime() + UPDATE_RETRY_MS
         autoUpdateJob = lifecycleScope.launch {
             try {
                 val flavor = BuildConfig.FLAVOR_CHANNEL
                 val remote = updateClient.checkForUpdate(flavor)
+                updateBackoff.recordSuccess()
                 prefs.setLastUpdateCheckMs(nowMs)
                 when (UpdateChecker.evaluate(remote, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)) {
                     is UpdateCheckResult.UpToDate -> {
                         withContext(Dispatchers.IO) { updateClient.clearStaleFiles(null) }
                         prefs.setReadyApk(0, null)
-                        uiState = uiState.copy(autoUpdateRelease = null, autoUpdateFile = null)
+                        if (uiState.autoUpdateRelease != null || uiState.autoUpdateFile != null || uiState.isAutoUpdateFileReady) {
+                            uiState = uiState.copy(autoUpdateRelease = null, autoUpdateFile = null, isAutoUpdateFileReady = false)
+                        }
                     }
                     is UpdateCheckResult.UpdateAvailable -> {
                         val remoteCode = remote.versionCode ?: 0
@@ -727,19 +824,29 @@ class MainActivity : ComponentActivity() {
                         }
                         if (alreadyVerified) {
                             prefs.setReadyApk(remoteCode, cached.name)
-                            uiState = uiState.copy(autoUpdateRelease = remote, autoUpdateFile = cached)
+                            uiState = uiState.copy(
+                                autoUpdateRelease = remote,
+                                autoUpdateFile = cached,
+                                isAutoUpdateFileReady = true
+                            )
                             return@launch
                         }
 
                         if (prefs.isAutoDownloadWifi() && mayDownload(remote.apk.sizeBytes)) {
                             withContext(Dispatchers.IO) { updateClient.clearStaleFiles(null) }
                             val downloaded: File = updateClient.downloadApk(remote.apk) {}
+                            val fileReady = withContext(Dispatchers.IO) { downloaded.isFile }
                             prefs.setReadyApk(remoteCode, downloaded.name)
-                            uiState = uiState.copy(autoUpdateRelease = remote, autoUpdateFile = downloaded)
+                            uiState = uiState.copy(
+                                autoUpdateRelease = remote,
+                                autoUpdateFile = downloaded,
+                                isAutoUpdateFileReady = fileReady
+                            )
                         }
                     }
                 }
             } catch (_: Exception) {
+                updateBackoff.recordFailure(SystemClock.elapsedRealtime())
                 // Silent by design: never spam error Toasts on automatic checks
             }
         }
@@ -749,29 +856,38 @@ class MainActivity : ComponentActivity() {
     private fun mayDownload(sizeBytes: Long): Boolean =
         statusManager.isUnmeteredNetwork() || sizeBytes in 1..SMALL_UPDATE_BYTES
 
-    private fun readyUpdate(step: AutoInstallStep): File? {
+    private fun nextAutoInstallStep(): AutoInstallStep = AutoInstall.nextStep(
+        enabled = prefs.isAutoCheckUpdates() && prefs.isAutoDownloadWifi(),
+        canInstall = ApkInstaller.canInstallPackages(this),
+        silentSupported = AutoInstall.silentSupported,
+        currentCode = BuildConfig.VERSION_CODE,
+        readyCode = prefs.getReadyApkVersionCode(),
+        dismissedCode = prefs.getDismissedUpdateVersionCode(),
+        silentTriedCode = prefs.silentInstallTried,
+        promptTriedCode = prefs.promptInstallTried
+    )
+
+    private fun hasPendingUpdatePrompt(): Boolean = nextAutoInstallStep() == AutoInstallStep.PROMPT
+
+    /** Validates the ready APK completely off the Main Thread with metadata caching. */
+    private suspend fun readyUpdateAsync(step: AutoInstallStep): File? {
         val code = prefs.getReadyApkVersionCode()
-        val next = AutoInstall.nextStep(
-            enabled = prefs.isAutoCheckUpdates() && prefs.isAutoDownloadWifi(),
-            canInstall = ApkInstaller.canInstallPackages(this),
-            silentSupported = AutoInstall.silentSupported,
-            currentCode = BuildConfig.VERSION_CODE,
-            readyCode = code,
-            dismissedCode = prefs.getDismissedUpdateVersionCode(),
-            silentTriedCode = prefs.silentInstallTried,
-            promptTriedCode = prefs.promptInstallTried
-        )
-        if (next != step) return null
+        if (nextAutoInstallStep() != step) return null
         val file = prefs.getReadyApkFileName()?.let { updateClient.cachedApk(it) } ?: return null
-        return file.takeIf { AutoInstall.isUpdateFile(this, it, code) }
+        val valid = AutoInstall.isUpdateFileAsync(applicationContext, file, code)
+        return file.takeIf { valid }
     }
 
     private fun installSilently() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val file = readyUpdate(AutoInstallStep.SILENT) ?: return
-        prefs.silentInstallTried = prefs.getReadyApkVersionCode()
+        if (silentInstallJob?.isActive == true) return
+        if (nextAutoInstallStep() != AutoInstallStep.SILENT) return
         val app = applicationContext
-        lifecycleScope.launch(Dispatchers.IO) { runCatching { AutoInstall.installSilently(app, file) } }
+        silentInstallJob = lifecycleScope.launch {
+            val file = readyUpdateAsync(AutoInstallStep.SILENT) ?: return@launch
+            prefs.silentInstallTried = prefs.getReadyApkVersionCode()
+            withContext(Dispatchers.IO) { runCatching { AutoInstall.installSilently(app, file) } }
+        }
     }
 
     private fun promptUpdateWhenParked(speedKmh: Int?) {
@@ -780,9 +896,15 @@ class MainActivity : ComponentActivity() {
         val busy = uiState.driveMode || uiState.screenBlackout || showUpdateDialog || showWhatsNew || showCockpitSettings
         if (busy || (speedKmh ?: 0) > DriveModeTracker.STOPPED_KMH) return
         if (!AutoInstall.mayPrompt(now, stoppedSinceMs?.let { now - it })) return
-        val file = readyUpdate(AutoInstallStep.PROMPT) ?: return
-        prefs.promptInstallTried = prefs.getReadyApkVersionCode()
-        ApkInstaller.install(this, file)
+        if (updatePromptJob?.isActive == true) return
+        if (nextAutoInstallStep() != AutoInstallStep.PROMPT) return
+        updatePromptJob = lifecycleScope.launch {
+            val file = readyUpdateAsync(AutoInstallStep.PROMPT) ?: return@launch
+            val stillBusy = uiState.driveMode || uiState.screenBlackout || showUpdateDialog || showWhatsNew || showCockpitSettings
+            if (stillBusy || (liveSpeedKmh ?: 0) > DriveModeTracker.STOPPED_KMH) return@launch
+            prefs.promptInstallTried = prefs.getReadyApkVersionCode()
+            ApkInstaller.install(this@MainActivity, file)
+        }
     }
 
     private fun openUpdate(preload: Boolean) {
@@ -797,7 +919,7 @@ class MainActivity : ComponentActivity() {
         if (code > 0) {
             prefs.setDismissedUpdateVersionCode(code)
         }
-        uiState = uiState.copy(autoUpdateRelease = null, autoUpdateFile = null)
+        uiState = uiState.copy(autoUpdateRelease = null, autoUpdateFile = null, isAutoUpdateFileReady = false)
     }
 
     private fun startExportBackup() {
@@ -828,15 +950,21 @@ class MainActivity : ComponentActivity() {
     private fun refreshClockAndTheme() {
         val cal = Calendar.getInstance()
         val mode = uiState.themeMode
-        uiState = uiState.copy(
-            clockText = DashboardFormatters.formatClock(cal),
-            dateText = DashboardFormatters.formatThaiDate(cal),
-            isNightActive = mode.resolveDark(cal.get(Calendar.HOUR_OF_DAY))
-        )
+        val clock = DashboardFormatters.formatClock(cal)
+        val date = DashboardFormatters.formatThaiDate(cal)
+        val night = mode.resolveDark(cal.get(Calendar.HOUR_OF_DAY))
+        if (uiState.clockText != clock || uiState.dateText != date || uiState.isNightActive != night) {
+            uiState = uiState.copy(
+                clockText = clock,
+                dateText = date,
+                isNightActive = night
+            )
+        }
     }
 
     private fun reloadInstalledApps() {
-        lifecycleScope.launch {
+        reloadAppsJob?.cancel()
+        reloadAppsJob = lifecycleScope.launch {
             val apps = appRepository.loadInstalledApps()
             // Keep legacy favorites, hidden apps and navigation tied to the same activity as before.
             val savedFavorites = prefs.getFavoriteSlots()
@@ -859,12 +987,20 @@ class MainActivity : ComponentActivity() {
             } else {
                 prefs.getFavoriteSlots()
             }
-            uiState = uiState.copy(
-                installedApps = apps,
-                favoriteSlots = favorites,
-                hiddenPackages = prefs.getHiddenPackages(),
-                navPackage = prefs.getNavigationPackage()
-            )
+            val hidden = prefs.getHiddenPackages()
+            val nav = prefs.getNavigationPackage()
+            if (uiState.installedApps != apps ||
+                uiState.favoriteSlots != favorites ||
+                uiState.hiddenPackages != hidden ||
+                uiState.navPackage != nav
+            ) {
+                uiState = uiState.copy(
+                    installedApps = apps,
+                    favoriteSlots = favorites,
+                    hiddenPackages = hidden,
+                    navPackage = nav
+                )
+            }
         }
     }
 
@@ -1008,6 +1144,7 @@ class MainActivity : ComponentActivity() {
             val pkgFilter = IntentFilter().apply {
                 addAction(Intent.ACTION_PACKAGE_ADDED)
                 addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
                 addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addDataScheme("package")
             }
@@ -1036,13 +1173,13 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val SPEED_TIMEOUT_MS = 8_000L
-        const val WEATHER_RETRY_MS = 30_000L
+        const val SPEED_WATCH_TICK_MS = 2_000L
         const val DRIVE_TICK_MS = 5_000L
+        const val IDLE_TICK_MS = 15_000L
         const val UPDATE_RETRY_MS = 10 * 60_000L
+        const val UPDATE_RETRY_MAX_MS = 60 * 60_000L
         const val SMALL_UPDATE_BYTES = 10L * 1024 * 1024
         const val MCU_SETTLE_MS = 300L
-        const val SPOT_SAVE_MS = 15_000L
-        const val SPOT_SAVE_DISTANCE_M = 5.0
         const val UNKNOWN_ACCURACY_M = 100f
 
         /** Slightly above 0, because some panels stop responding to touch at exactly 0. */

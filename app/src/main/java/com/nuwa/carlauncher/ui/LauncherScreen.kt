@@ -109,7 +109,8 @@ data class LauncherUiState(
     val driveModeAuto: Boolean = true,
     val speedVolumeLevel: SpeedVolumeLevel = SpeedVolumeLevel.OFF,
     val autoUpdateRelease: RemoteRelease? = null,
-    val autoUpdateFile: File? = null
+    val autoUpdateFile: File? = null,
+    val isAutoUpdateFileReady: Boolean = false
 )
 
 @Immutable
@@ -199,6 +200,7 @@ fun LauncherScreen(
     onSetDriveModeAuto: (Boolean) -> Unit = {},
     onSetSpeedVolume: (SpeedVolumeLevel) -> Unit = {},
     onSetVolumeViaMcu: (Boolean) -> Unit = {},
+    speedProvider: () -> Int? = { state.speedKmh },
     toneController: com.nuwa.carlauncher.media.ToneEqualizerController
 ) {
     val appsByPkg = remember(state.installedApps) {
@@ -296,6 +298,7 @@ fun LauncherScreen(
             if (state.driveMode) {
                 DriveModeScreen(
                     state = state,
+                    speedProvider = speedProvider,
                     onOpenMap = onLaunchNavigation,
                     onMediaPrev = onMediaPrev,
                     onMediaPlayPause = onMediaPlayPause,
@@ -395,7 +398,7 @@ fun LauncherScreen(
 
                     // 2. Live GPS Speedometer Arc Card (fills old dead black void!)
                     SpeedometerArcCard(
-                        speedKmh = state.speedKmh,
+                        speedProvider = speedProvider,
                         speedAlertLimitKmh = state.speedAlertLimitKmh,
                         hasLocationPermission = state.hasLocationPermission,
                         isNightActive = state.isNightActive,
@@ -494,7 +497,7 @@ fun LauncherScreen(
                     if (state.autoUpdateRelease != null) {
                         AutoUpdateBanner(
                             release = state.autoUpdateRelease,
-                            isPreDownloaded = state.autoUpdateFile != null && state.autoUpdateFile.isFile,
+                            isPreDownloaded = state.isAutoUpdateFileReady,
                             onOpenUpdate = { onShowUpdateDialog(true) },
                             onDismiss = onDismissAutoUpdateBanner,
                             modifier = Modifier.fillMaxWidth()
@@ -537,9 +540,8 @@ fun LauncherScreen(
                 }
             }
 
-            HomeDock(
-                height = if (m.isCompact) 60.dp else 68.dp,
-                items = listOf(
+            val dockItems = remember(zlinkApp, radioApp, avInApp, state.nightDimmerPercent) {
+                listOf(
                     DockItem("ZLINK5", CarIcons.PhoneLink, zlinkApp != null) { onLaunchCarShortcut(zlinkApp, "ZLINK5") },
                     DockItem("วิทยุ", CarIcons.Radio, radioApp != null) { onLaunchCarShortcut(radioApp, "วิทยุ") },
                     DockItem("Av In", CarIcons.VideoInput, avInApp != null) { onLaunchCarShortcut(avInApp, "Av In") },
@@ -554,6 +556,10 @@ fun LauncherScreen(
                     DockItem("ตั้งค่า", CarIcons.Settings, onClick = onShowCockpitSettings),
                     DockItem("แอปทั้งหมด", CarIcons.Grid) { onSetShowDrawer(true) }
                 )
+            }
+            HomeDock(
+                height = if (m.isCompact) 60.dp else 68.dp,
+                items = dockItems
             )
             }
             }
@@ -1064,9 +1070,13 @@ private fun AppIconBitmap(
     size: Dp,
     cornerRadius: Dp
 ) {
-    var iconBitmap by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
+    var iconBitmap by remember(packageName) {
+        mutableStateOf(appRepository.getCachedIcon(packageName))
+    }
     LaunchedEffect(packageName) {
-        iconBitmap = appRepository.loadIcon(packageName)
+        if (iconBitmap == null) {
+            iconBitmap = appRepository.loadIcon(packageName)
+        }
     }
     Box(
         modifier = Modifier
@@ -1793,9 +1803,13 @@ internal fun AppIconView(
     size: Dp,
     shape: RoundedCornerShape
 ) {
-    var iconBitmap by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
+    var iconBitmap by remember(packageName) {
+        mutableStateOf(appRepository.getCachedIcon(packageName))
+    }
     LaunchedEffect(packageName) {
-        iconBitmap = appRepository.loadIcon(packageName)
+        if (iconBitmap == null) {
+            iconBitmap = appRepository.loadIcon(packageName)
+        }
     }
     val bmp = iconBitmap
     if (bmp != null) {

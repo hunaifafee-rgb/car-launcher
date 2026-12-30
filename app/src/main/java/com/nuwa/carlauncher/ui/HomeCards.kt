@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -266,7 +267,8 @@ internal fun IosSlider(
     }
 }
 
-class DockItem(val label: String, val icon: ImageVector, val enabled: Boolean = true, val active: Boolean = false, val onLongClick: (() -> Unit)? = null, val onClick: () -> Unit)
+@Immutable
+data class DockItem(val label: String, val icon: ImageVector, val enabled: Boolean = true, val active: Boolean = false, val onLongClick: (() -> Unit)? = null, val onClick: () -> Unit)
 
 /** One floating glass bar for everything that is not used on every trip. */
 @Composable

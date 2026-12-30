@@ -1,5 +1,6 @@
 package com.nuwa.carlauncher.data
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -107,8 +108,18 @@ class AppRepository(context: Context) {
     @Volatile
     private var cachedApps: List<InstalledApp> = emptyList()
 
-    // Bounded cache for 2GB RAM head units (~64 small 96x96 icons max ≈ 2.3MB)
-    private val iconCache = object : LruCache<String, ImageBitmap>(64) {}
+    @Volatile
+    private var lastPackageSequence: Int = 0
+
+    // Adaptive bounded cache for 2GB RAM head units (48 icons on low-RAM, 64 on normal)
+    private val iconCache: LruCache<String, ImageBitmap> = run {
+        val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val size = MemoryBudget.iconCacheSize(
+            isLowRamDevice = am?.isLowRamDevice ?: true,
+            memoryClassMb = am?.memoryClass ?: 192
+        )
+        object : LruCache<String, ImageBitmap>(size) {}
+    }
 
     suspend fun loadInstalledApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
@@ -125,12 +136,15 @@ class AppRepository(context: Context) {
                 .takeIf { !it.isNullOrEmpty() } ?: pkg
             loaded.add(InstalledApp(packageName = pkg, label = label, activityName = activity.name.orEmpty()))
         }
-        val sorted = AppCatalog.deduplicate(loaded).sortedBy { it.label.lowercase() }
+        val deduped = AppCatalog.deduplicate(loaded)
+        val sorted = deduped.sortedBy { it.label.lowercase() }
         // Preserve the platform's first activity as the legacy package target.
         val firstByPackage = LinkedHashMap<String, InstalledApp>()
-        for (app in AppCatalog.deduplicate(loaded)) {
+        for (app in deduped) {
             if (app.packageName !in firstByPackage) firstByPackage[app.packageName] = app
         }
+        // Snapshot the current package sequence so onResume can detect changes in O(1).
+        runCatching { pm.getChangedPackages(lastPackageSequence)?.let { lastPackageSequence = it.sequenceNumber } }
         legacyApps = firstByPackage
         cachedApps = sorted
         sorted
@@ -154,6 +168,24 @@ class AppRepository(context: Context) {
             } catch (_: Exception) {
                 null
             }
+        }
+    }
+
+    /** Synchronous cache hit check to avoid 1-frame blank icon flicker and extra coroutines. */
+    fun getCachedIcon(packageName: String): ImageBitmap? = iconCache.get(packageName)
+
+    /** O(1) check on Android 8+ whether any package was installed/removed/updated while stopped. */
+    fun hasPackagesChangedSinceLastCheck(): Boolean {
+        val changed = runCatching { pm.getChangedPackages(lastPackageSequence) }.getOrNull() ?: return false
+        lastPackageSequence = changed.sequenceNumber
+        return changed.packageNames.isNotEmpty()
+    }
+
+    fun trimIconCache(maxSize: Int) {
+        if (maxSize <= 0) {
+            iconCache.evictAll()
+        } else {
+            iconCache.trimToSize(maxSize)
         }
     }
 

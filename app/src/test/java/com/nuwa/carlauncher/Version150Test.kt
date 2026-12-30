@@ -54,9 +54,9 @@ class Version150Test {
     }
 
     @Test fun whatsNewVersion150() {
-        assertEquals(9, WhatsNew.CURRENT_RELEASE.versionCode)
-        assertEquals("1.6.1", WhatsNew.CURRENT_RELEASE.versionName)
-        assertTrue(WhatsNew.CURRENT_RELEASE.highlights.any { it.contains("QR") })
+        assertEquals(10, WhatsNew.CURRENT_RELEASE.versionCode)
+        assertEquals("1.6.2", WhatsNew.CURRENT_RELEASE.versionName)
+        assertTrue(WhatsNew.CURRENT_RELEASE.highlights.any { it.contains("Adaptive GPS") })
         assertTrue(WhatsNew.shouldShowWhatsNew(6, 7))
         assertFalse(WhatsNew.shouldShowWhatsNew(7, 7))
     }

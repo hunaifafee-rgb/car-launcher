@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun DriveModeScreen(
     state: LauncherUiState,
+    speedProvider: () -> Int? = { state.speedKmh },
     onOpenMap: () -> Unit,
     onMediaPrev: () -> Unit,
     onMediaPlayPause: () -> Unit,
@@ -58,7 +59,7 @@ fun DriveModeScreen(
                 contentAlignment = Alignment.Center
             ) {
                 SpeedGauge(
-                    speedKmh = state.speedKmh,
+                    speedKmh = speedProvider(),
                     speedAlertLimitKmh = state.speedAlertLimitKmh,
                     diameter = minOf(maxWidth, maxHeight)
                 )

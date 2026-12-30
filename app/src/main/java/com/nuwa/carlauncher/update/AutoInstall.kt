@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.nuwa.carlauncher.data.ApkValidationCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class AutoInstallStep { NONE, SILENT, PROMPT }
@@ -36,12 +39,24 @@ object AutoInstall {
     /** Android 12+ lets an app update itself without a confirmation screen. */
     val silentSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
+    private val validationCache = ApkValidationCache()
+
     fun isUpdateFile(context: Context, apk: File, versionCode: Int): Boolean {
         if (!apk.isFile) return false
-        val info = runCatching { context.packageManager.getPackageArchiveInfo(apk.path, 0) }.getOrNull() ?: return false
-        @Suppress("DEPRECATION")
-        return info.packageName == context.packageName && info.versionCode == versionCode
+        val len = apk.length()
+        val mtime = apk.lastModified()
+        if (len <= 0L) return false
+        return validationCache.getOrPut(apk.path, len, mtime, versionCode) {
+            val info = runCatching { context.packageManager.getPackageArchiveInfo(apk.path, 0) }.getOrNull()
+                ?: return@getOrPut false
+            @Suppress("DEPRECATION")
+            info.packageName == context.packageName && info.versionCode == versionCode
+        }
     }
+
+    /** Background-thread wrapper so Main Thread never parses APK archives. */
+    suspend fun isUpdateFileAsync(context: Context, apk: File, versionCode: Int): Boolean =
+        withContext(Dispatchers.IO) { isUpdateFile(context, apk, versionCode) }
 
     /** Android checks the signature and, when it succeeds, restarts the app on the new version. */
     @RequiresApi(Build.VERSION_CODES.S)
