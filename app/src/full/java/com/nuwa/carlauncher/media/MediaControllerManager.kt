@@ -13,6 +13,8 @@ import android.provider.Settings
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 class MediaControllerManager(
     context: Context,
@@ -28,6 +30,13 @@ class MediaControllerManager(
 
     private var activeController: MediaController? = null
     private var sessionsListenerRegistered = false
+
+    private val artExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "carlauncher-art").apply { isDaemon = true }
+    }
+    private val artSeq = AtomicInteger(0)
+    @Volatile private var cachedArtKey: String? = null
+    @Volatile private var cachedArtBitmap: ImageBitmap? = null
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -81,6 +90,7 @@ class MediaControllerManager(
     }
 
     fun stop() {
+        artSeq.incrementAndGet()
         if (sessionsListenerRegistered) {
             try {
                 mediaSessionManager.removeOnActiveSessionsChangedListener(activeSessionsListener)
@@ -117,7 +127,7 @@ class MediaControllerManager(
         if (activeController?.sessionToken != chosen?.sessionToken) {
             detachController()
             activeController = chosen
-            chosen?.registerCallback(controllerCallback)
+            runCatching { chosen?.registerCallback(controllerCallback) }
         }
         emitCurrentState()
     }
@@ -131,7 +141,7 @@ class MediaControllerManager(
     }
 
     private fun isControllerPlaying(controller: MediaController): Boolean {
-        val state = controller.playbackState?.state ?: return false
+        val state = runCatching { controller.playbackState?.state }.getOrNull() ?: return false
         return state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
     }
 
@@ -146,7 +156,7 @@ class MediaControllerManager(
             onStateChanged(MediaUiState(hasPermission = true, hasActiveSession = false))
             return
         }
-        val meta = ctrl.metadata
+        val meta = runCatching { ctrl.metadata }.getOrNull()
         val appLabel = getAppName(ctrl.packageName)
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?.takeIf { it.isNotBlank() }
@@ -163,30 +173,55 @@ class MediaControllerManager(
         val rawArt = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
-        val scaledArt = rawArt?.let { downscaleBitmap(it, MAX_ART_PX).asImageBitmap() }
+        val playing = isControllerPlaying(ctrl)
+        val pkg = ctrl.packageName
 
-        onStateChanged(
-            MediaUiState(
-                hasPermission = true,
-                hasActiveSession = true,
-                title = title,
-                artist = artist,
-                sourceAppName = appLabel,
-                isPlaying = isControllerPlaying(ctrl),
-                albumArt = scaledArt,
-                packageName = ctrl.packageName
-            )
+        val artKey = if (rawArt != null && !rawArt.isRecycled) {
+            "$pkg|$title|$artist|${rawArt.width}x${rawArt.height}|${rawArt.generationId}"
+        } else null
+
+        val cached = if (artKey != null && artKey == cachedArtKey) cachedArtBitmap else null
+        val baseState = MediaUiState(
+            hasPermission = true,
+            hasActiveSession = true,
+            title = title,
+            artist = artist,
+            sourceAppName = appLabel,
+            isPlaying = playing,
+            albumArt = if (artKey == null) null else cached,
+            packageName = pkg
         )
+        onStateChanged(baseState)
+
+        if (rawArt != null && !rawArt.isRecycled && artKey != null && cached == null) {
+            val seq = artSeq.incrementAndGet()
+            runCatching {
+                artExecutor.execute {
+                    if (artSeq.get() != seq) return@execute
+                    val scaled = runCatching {
+                        if (rawArt.isRecycled) null
+                        else downscaleBitmap(rawArt, MAX_ART_PX).asImageBitmap()
+                    }.getOrNull() ?: return@execute
+                    if (artSeq.get() != seq) return@execute
+                    cachedArtKey = artKey
+                    cachedArtBitmap = scaled
+                    onStateChanged(baseState.copy(albumArt = scaled))
+                }
+            }
+        }
     }
 
     fun playPause() {
         val ctrl = activeController
         if (ctrl != null) {
-            if (isControllerPlaying(ctrl)) {
-                ctrl.transportControls.pause()
-            } else {
-                ctrl.transportControls.play()
-            }
+            val ok = runCatching {
+                if (isControllerPlaying(ctrl)) {
+                    ctrl.transportControls.pause()
+                } else {
+                    ctrl.transportControls.play()
+                }
+            }.isSuccess
+            if (!ok) dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         } else {
             dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
         }
@@ -195,7 +230,8 @@ class MediaControllerManager(
     fun skipNext() {
         val ctrl = activeController
         if (ctrl != null) {
-            ctrl.transportControls.skipToNext()
+            val ok = runCatching { ctrl.transportControls.skipToNext() }.isSuccess
+            if (!ok) dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
         } else {
             dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
         }
@@ -204,7 +240,8 @@ class MediaControllerManager(
     fun skipPrevious() {
         val ctrl = activeController
         if (ctrl != null) {
-            ctrl.transportControls.skipToPrevious()
+            val ok = runCatching { ctrl.transportControls.skipToPrevious() }.isSuccess
+            if (!ok) dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         } else {
             dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
         }
@@ -214,9 +251,10 @@ class MediaControllerManager(
         val ctrl = activeController
         if (ctrl != null) {
             if (!isControllerPlaying(ctrl)) {
-                ctrl.transportControls.play()
+                val ok = runCatching { ctrl.transportControls.play() }.isSuccess
+                if (!ok) dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
             }
-        } else if (!audioManager.isMusicActive) {
+        } else if (!runCatching { audioManager.isMusicActive }.getOrDefault(false)) {
             dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
         }
     }
@@ -290,5 +328,4 @@ class MediaControllerManager(
         }
         return MusicAppLauncher.openPreferredMusicApp(appContext)
     }
-
 }

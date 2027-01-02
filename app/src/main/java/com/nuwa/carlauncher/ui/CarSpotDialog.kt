@@ -62,12 +62,14 @@ fun CarSpotDialog(
             if (spot != null) {
                 val url = spot.mapsUrl
                 val qr = remember(url) { qrBitmap(url) }
-                Image(
-                    bitmap = qr,
-                    contentDescription = "QR ตำแหน่งรถ",
-                    filterQuality = FilterQuality.None,
-                    modifier = Modifier.size(250.dp).background(Color.White, RoundedCornerShape(16.dp)).padding(18.dp)
-                )
+                if (qr != null) {
+                    Image(
+                        bitmap = qr,
+                        contentDescription = "QR ตำแหน่งรถ",
+                        filterQuality = FilterQuality.None,
+                        modifier = Modifier.size(250.dp).background(Color.White, RoundedCornerShape(16.dp)).padding(18.dp)
+                    )
+                }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("จำที่จอดรถ", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -109,10 +111,10 @@ fun CarSpotDialog(
     }
 }
 
-private fun qrBitmap(text: String): ImageBitmap {
+private fun qrBitmap(text: String): ImageBitmap? = runCatching {
     val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
     val pixels = IntArray(matrix.width * matrix.height) { i ->
         if (matrix[i % matrix.width, i / matrix.width]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
     }
-    return Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888).asImageBitmap()
-}
+    Bitmap.createBitmap(pixels, matrix.width, matrix.height, Bitmap.Config.ARGB_8888).asImageBitmap()
+}.getOrNull()

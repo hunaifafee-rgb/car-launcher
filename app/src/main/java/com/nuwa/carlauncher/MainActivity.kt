@@ -39,6 +39,12 @@ import com.nuwa.carlauncher.data.BackoffPolicy
 import com.nuwa.carlauncher.data.CarSpot
 import com.nuwa.carlauncher.data.CarSpotPolicy
 import com.nuwa.carlauncher.data.MemoryBudget
+import com.nuwa.carlauncher.data.NetworkState
+import com.nuwa.carlauncher.data.PackageChangePolicy
+import com.nuwa.carlauncher.data.WeatherDisplay
+import com.nuwa.carlauncher.media.MediaUiState
+import com.nuwa.carlauncher.ui.ClockUiState
+import com.nuwa.carlauncher.ui.VolumeUiState
 import com.nuwa.carlauncher.data.DashboardFormatters
 import com.nuwa.carlauncher.data.DriveModeTracker
 import com.nuwa.carlauncher.data.FavoriteSlotsCodec
@@ -83,8 +89,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var updateClient: UpdateClient
 
     private var uiState by mutableStateOf(LauncherUiState())
-    // Isolated from uiState so GPS speed updates ONLY recompose SpeedometerArcCard / SpeedGauge.
+    // Isolated leaf states so clock, network, weather, speed, media, and volume updates ONLY recompose their own card.
     private var liveSpeedKmh by mutableStateOf<Int?>(null)
+    private var clockState by mutableStateOf(ClockUiState())
+    private var networkState by mutableStateOf(NetworkState.OFFLINE)
+    private var weatherState by mutableStateOf<WeatherDisplay?>(null)
+    private var mediaState by mutableStateOf(MediaUiState())
+    private var volumeState by mutableStateOf(VolumeUiState())
     private var showDrawer by mutableStateOf(false)
     private var showWhatsNew by mutableStateOf(false)
     private var showCockpitSettings by mutableStateOf(false)
@@ -217,6 +228,11 @@ class MainActivity : ComponentActivity() {
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            val changedPkg = intent?.data?.schemeSpecificPart
+            val changedComponents = intent?.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
+            if (!PackageChangePolicy.shouldReload(intent?.action, changedPkg, packageName, changedComponents)) {
+                return
+            }
             appRepository.clearIconCache()
             reloadInstalledApps()
         }
@@ -270,8 +286,8 @@ class MainActivity : ComponentActivity() {
             context = this,
             onNetworkChanged = { net ->
                 runOnUiThread {
-                    if (uiState.networkState != net) {
-                        uiState = uiState.copy(networkState = net)
+                    if (networkState != net) {
+                        networkState = net
                     }
                     if (net.isOnline) {
                         weatherService.resetBackoff()
@@ -290,16 +306,23 @@ class MainActivity : ComponentActivity() {
             }
         )
 
-        mediaManager = MediaControllerManager(this) { mediaState ->
+        mediaManager = MediaControllerManager(this) { nextMedia ->
             runOnUiThread {
-                if (uiState.media != mediaState) {
-                    uiState = uiState.copy(media = mediaState)
+                if (mediaState != nextMedia) {
+                    mediaState = nextMedia
                 }
             }
         }
 
         val cal = Calendar.getInstance()
         val themeMode = prefs.getThemeMode()
+        val initClock = DashboardFormatters.formatClock(cal)
+        val initDate = DashboardFormatters.formatThaiDate(cal)
+        val initNet = statusManager.readCurrentNetworkState()
+        val initWeather = weatherService.getValidCachedWeather() ?: weatherService.getLastKnownWeather()
+        clockState = ClockUiState(initClock, initDate)
+        networkState = initNet
+        weatherState = initWeather
         uiState = LauncherUiState(
             clockText = DashboardFormatters.formatClock(cal),
             dateText = DashboardFormatters.formatThaiDate(cal),
@@ -412,7 +435,7 @@ class MainActivity : ComponentActivity() {
                 onMediaPlayPause = { mediaManager.playPause() },
                 onMediaNext = { mediaManager.skipNext() },
                 onOpenMediaApp = {
-                    val pkg = uiState.media.packageName
+                    val pkg = mediaState.packageName
                     if (!pkg.isNullOrBlank()) {
                         appRepository.launchApp(pkg)
                     } else {
@@ -463,6 +486,11 @@ class MainActivity : ComponentActivity() {
                 },
                 onVolumeChanged = { syncVolumeState() },
                 speedProvider = { liveSpeedKmh },
+                clockProvider = { clockState },
+                networkProvider = { networkState },
+                weatherProvider = { weatherState },
+                mediaProvider = { mediaState },
+                volumeProvider = { volumeState },
                 toneController = toneController,
                 onSetNavigationApp = { pkg ->
                     prefs.setNavigationPackage(pkg)
@@ -559,21 +587,10 @@ class MainActivity : ComponentActivity() {
         saveCarSpot()
     }
 
-    @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        when {
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-                level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
-                appRepository.trimIconCache(0)
-            }
-            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-                level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> {
-                appRepository.trimIconCache(MemoryBudget.TRIM_MODERATE_ICON_CACHE_SIZE)
-            }
-            level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
-                appRepository.trimIconCache(MemoryBudget.TRIM_MODERATE_ICON_CACHE_SIZE)
-            }
+        MemoryBudget.trimTargetForLevel(level)?.let { target ->
+            appRepository.trimIconCache(target)
         }
     }
 
@@ -614,7 +631,7 @@ class MainActivity : ComponentActivity() {
             liveSpeedKmh = kmh
         }
         updateDriveMode(kmh)
-        if (!uiState.volumeViaMcu && uiState.speedVolumeLevel != SpeedVolumeLevel.OFF) {
+        if (!volumeState.volumeViaMcu && uiState.speedVolumeLevel != SpeedVolumeLevel.OFF) {
             val before = carVolume.streamVolume
             speedVolume.onSpeed(kmh, uiState.speedVolumeLevel)
             if (carVolume.streamVolume != before) syncVolumeState()
@@ -673,7 +690,7 @@ class MainActivity : ComponentActivity() {
 
     /** Pure-memory cache + backoff gate prevents coroutine & SharedPreferences churn on GPS fixes. */
     private fun refreshWeather(lat: Double, lon: Double) {
-        if (!uiState.networkState.isOnline || weatherJob?.isActive == true) return
+        if (!networkState.isOnline || weatherJob?.isActive == true) return
         val nowElapsed = SystemClock.elapsedRealtime()
         val nowWall = System.currentTimeMillis()
         if (!weatherService.shouldAttemptFetch(lat, lon, isOnline = true, nowWallMs = nowWall, nowElapsedMs = nowElapsed)) {
@@ -687,8 +704,8 @@ class MainActivity : ComponentActivity() {
                 nowMs = nowWall,
                 nowElapsedMs = nowElapsed
             )
-            if (weather != null && weather != uiState.weather) {
-                uiState = uiState.copy(weather = weather)
+            if (weather != null && weather != weatherState) {
+                weatherState = weather
             }
         }
     }
@@ -740,17 +757,14 @@ class MainActivity : ComponentActivity() {
         val muted = cur == 0
         val viaMcu = carVolume.isMcuControlled
         val forcedMcu = carVolume.forceMcu
-        if (uiState.volumePercent != pct ||
-            uiState.isMuted != muted ||
-            uiState.volumeViaMcu != viaMcu ||
-            uiState.volumeForcedToMcu != forcedMcu
-        ) {
-            uiState = uiState.copy(
-                volumePercent = pct,
-                isMuted = muted,
-                volumeViaMcu = viaMcu,
-                volumeForcedToMcu = forcedMcu
-            )
+        val next = VolumeUiState(
+            volumePercent = pct,
+            isMuted = muted,
+            volumeViaMcu = viaMcu,
+            volumeForcedToMcu = forcedMcu
+        )
+        if (volumeState != next) {
+            volumeState = next
         }
     }
 
@@ -953,12 +967,12 @@ class MainActivity : ComponentActivity() {
         val clock = DashboardFormatters.formatClock(cal)
         val date = DashboardFormatters.formatThaiDate(cal)
         val night = mode.resolveDark(cal.get(Calendar.HOUR_OF_DAY))
-        if (uiState.clockText != clock || uiState.dateText != date || uiState.isNightActive != night) {
-            uiState = uiState.copy(
-                clockText = clock,
-                dateText = date,
-                isNightActive = night
-            )
+        val nextClock = ClockUiState(clock, date)
+        if (clockState != nextClock) {
+            clockState = nextClock
+        }
+        if (uiState.isNightActive != night) {
+            uiState = uiState.copy(isNightActive = night)
         }
     }
 

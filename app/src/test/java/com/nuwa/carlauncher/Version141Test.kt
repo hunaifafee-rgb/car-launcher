@@ -133,10 +133,10 @@ class Version141Test {
     }
 
     @Test fun whatsNewVersion141() {
-        assertEquals(10, WhatsNew.CURRENT_RELEASE.versionCode)
-        assertEquals("1.6.2", WhatsNew.CURRENT_RELEASE.versionName)
+        assertEquals(12, WhatsNew.CURRENT_RELEASE.versionCode)
+        assertEquals("1.7.0", WhatsNew.CURRENT_RELEASE.versionName)
         assertTrue(WhatsNew.shouldShowWhatsNew(7, WhatsNew.CURRENT_RELEASE.versionCode))
-        assertFalse(WhatsNew.shouldShowWhatsNew(10, WhatsNew.CURRENT_RELEASE.versionCode))
+        assertFalse(WhatsNew.shouldShowWhatsNew(12, WhatsNew.CURRENT_RELEASE.versionCode))
         assertTrue(WhatsNew.CURRENT_RELEASE.highlights.any { it.contains("RAM 2GB") })
     }
 }

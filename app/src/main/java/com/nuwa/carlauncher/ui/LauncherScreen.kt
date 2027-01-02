@@ -201,6 +201,11 @@ fun LauncherScreen(
     onSetSpeedVolume: (SpeedVolumeLevel) -> Unit = {},
     onSetVolumeViaMcu: (Boolean) -> Unit = {},
     speedProvider: () -> Int? = { state.speedKmh },
+    clockProvider: () -> ClockUiState = { ClockUiState(state.clockText, state.dateText) },
+    networkProvider: () -> NetworkState = { state.networkState },
+    weatherProvider: () -> WeatherDisplay? = { state.weather },
+    mediaProvider: () -> MediaUiState = { state.media },
+    volumeProvider: () -> VolumeUiState = { VolumeUiState(state.volumePercent, state.isMuted, state.volumeViaMcu, state.volumeForcedToMcu) },
     toneController: com.nuwa.carlauncher.media.ToneEqualizerController
 ) {
     val appsByPkg = remember(state.installedApps) {
@@ -291,14 +296,14 @@ fun LauncherScreen(
             }
         }
 
-        DashboardBackground(
-            isNightActive = state.isNightActive,
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             if (state.driveMode) {
                 DriveModeScreen(
                     state = state,
                     speedProvider = speedProvider,
+                    clockProvider = clockProvider,
+                    mediaProvider = mediaProvider,
+                    volumeProvider = volumeProvider,
                     onOpenMap = onLaunchNavigation,
                     onMediaPrev = onMediaPrev,
                     onMediaPlayPause = onMediaPlayPause,
@@ -309,259 +314,73 @@ fun LauncherScreen(
                     onExit = onExitDriveMode
                 )
             } else {
-            // === HOME SCREEN: Cockpit v2.0 iOS Liquid Glass ===
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .safeDrawingPadding()
-                    .padding(horizontal = m.outerPadH, vertical = m.outerPadV),
-                verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
-            ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(m.colGap)
-            ) {
-                // === LEFT COLUMN (42%): Clock+Weather, Speedometer Arc, Music Card, Sunset-Amber Nav CTA ===
-                Column(
-                    modifier = Modifier
-                        .weight(0.39f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
-                ) {
-                    // 1. Compact Apple-style Top Status Row (Hero Clock + Thai Date + Weather Pill)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column {
-                            Text(
-                                text = state.clockText,
-                                color = Color.White,
-                                fontSize = m.clockSp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-1.2).sp,
-                                maxLines = 1
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (state.networkState.isOnline) {
-                                                DashboardColors.OnlineGreen
-                                            } else {
-                                                DashboardColors.OfflineMuted
-                                            }
-                                        )
-                                )
-                                Text(
-                                    text = "${state.dateText} • ${state.networkState.labelThai}",
-                                    color = DashboardColors.TextSecondary,
-                                    fontSize = m.dateSp,
-                                    fontWeight = FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        // Compact Weather Pill right beside Clock
-                        val weatherLabel = state.weather?.format()
-                            ?: if (state.hasLocationPermission) "รออากาศ" else "แตะเปิด GPS"
-                        val weatherBorder = rememberLiquidGlassBorder(0.20f, 0.04f)
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (state.isNightActive) Color(0xCC1B2038) else Color(0x99282046))
-                                .border(0.75.dp, weatherBorder, CircleShape)
-                                .clickable {
-                                    if (!state.hasLocationPermission) onRequestLocationPermission()
-                                }
-                                .padding(horizontal = 13.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = weatherLabel,
-                                color = Color.White,
-                                fontSize = if (m.isCompact) 13.sp else 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    // 2. Live GPS Speedometer Arc Card (fills old dead black void!)
-                    SpeedometerArcCard(
-                        speedProvider = speedProvider,
-                        speedAlertLimitKmh = state.speedAlertLimitKmh,
-                        hasLocationPermission = state.hasLocationPermission,
-                        isNightActive = state.isNightActive,
-                        isCompact = m.isCompact,
-                        onRequestLocationPermission = onRequestLocationPermission,
-                        onOpenSettings = onShowCockpitSettings,
-                        onOpenDriveMode = onOpenDriveMode,
-                        onOpenCarSpot = { showCarSpot = true },
-                        modifier = Modifier.weight(1f)
+                val dockItems = remember(zlinkApp, radioApp, avInApp, state.nightDimmerPercent) {
+                    listOf(
+                        DockItem("ZLINK5", CarIcons.PhoneLink, zlinkApp != null) { onLaunchCarShortcut(zlinkApp, "ZLINK5") },
+                        DockItem("วิทยุ", CarIcons.Radio, radioApp != null) { onLaunchCarShortcut(radioApp, "วิทยุ") },
+                        DockItem("Av In", CarIcons.VideoInput, avInApp != null) { onLaunchCarShortcut(avInApp, "Av In") },
+                        DockItem(
+                            if (state.nightDimmerPercent > 0) "หรี่แสง ${state.nightDimmerPercent}%" else "หรี่แสง",
+                            CarIcons.VisibilityOff,
+                            active = state.nightDimmerPercent > 0,
+                            onLongClick = onShowCockpitSettings,
+                            onClick = onToggleNightDimmerQuick
+                        ),
+                        DockItem("ดับจอ", CarIcons.Power) { onSetScreenBlackout(true) },
+                        DockItem("ตั้งค่า", CarIcons.Settings, onClick = onShowCockpitSettings),
+                        DockItem("แอปทั้งหมด", CarIcons.Grid) { onSetShowDrawer(true) }
                     )
-
-                    // 3. Refined Music Card
-                    MusicWidgetCard(
-                        media = state.media,
-                        isNightActive = state.isNightActive,
-                        m = m,
-                        onOpenMediaApp = onOpenMediaApp,
-                        onPrev = onMediaPrev,
-                        onPlayPause = onMediaPlayPause,
-                        onNext = onMediaNext
-                    )
-
-                    // 4. Harmonized Sunset-Amber Navigation CTA (NO blinding white glare!)
-                    val navShape = CircleShape
-                    val navBrush = remember {
-                        Brush.horizontalGradient(
-                            colors = listOf(DashboardColors.Accent, DashboardColors.AccentEnd)
-                        )
-                    }
-                    val navBorder = rememberLiquidGlassBorder(0.32f, 0.08f)
-                    PressableScale(
-                        onClick = onLaunchNavigation,
-                        onLongClick = { pickingNavApp = true },
-                        shape = navShape,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(m.ctaHeight)
-                                .background(navBrush)
-                                .border(0.75.dp, navBorder, navShape)
-                                .padding(horizontal = 20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = CarIcons.Navigation,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(21.dp)
-                            )
-                            Spacer(Modifier.width(9.dp))
-                            Text(
-                                text = "เปิดแผนที่นำทาง",
-                                color = Color.White,
-                                fontSize = m.ctaSp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
                 }
 
-                // === RIGHT COLUMN (58%): Header, Tight Balanced Favorites 4x2, On-Screen Volume + Car Dock ===
-                Column(
-                    modifier = Modifier
-                        .weight(0.61f)
-                        .fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
-                ) {
-                    YoutubeHero(
-                        app = bestYoutubeApp,
-                        appRepository = appRepository,
-                        height = if (m.isCompact) 84.dp else 104.dp,
-                        onOpen = {
-                            if (bestYoutubeApp != null) onLaunchApp(bestYoutubeApp.componentKey)
-                            else showYoutubeDialog = true
-                        },
-                        onChoose = { showYoutubeDialog = true }
-                    )
-                    SoundCard(
-                        volumePercent = state.volumePercent,
-                        isMuted = state.isMuted,
-                        volumeViaMcu = state.volumeViaMcu,
-                        tone = toneController,
-                        isCompact = m.isCompact,
-                        onVolumeDown = onVolumeDown,
-                        onVolumeUp = onVolumeUp,
-                        onToggleMute = onVolumeToggleMute,
-                        onSetVolume = onSetVolume,
-                        onOpenEq = { showAudioEqDialog = true }
-                    )
-
-                    // Optional Auto-Update Banner (non-intrusive, dismissible)
-                    if (state.autoUpdateRelease != null) {
-                        AutoUpdateBanner(
-                            release = state.autoUpdateRelease,
-                            isPreDownloaded = state.isAutoUpdateFileReady,
-                            onOpenUpdate = { onShowUpdateDialog(true) },
-                            onDismiss = onDismissAutoUpdateBanner,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    // Favourites sit directly on the wallpaper, like an iOS home screen.
-                        Column(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(if (m.isCompact) 4.dp else 10.dp)
-                        ) {
-                            for (row in 0 until 2) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().weight(1f),
-                                    horizontalArrangement = Arrangement.spacedBy(if (m.isCompact) 10.dp else 14.dp)
-                                ) {
-                                    for (col in 0 until 4) {
-                                        val slotIndex = row * 4 + col
-                                        val pkg = state.favoriteSlots.getOrNull(slotIndex)
-                                        val app = pkg?.let { appsByPkg[it] }
-                                        FavoriteSlotTile(
-                                            app = app,
-                                            appRepository = appRepository,
-                                            isNightActive = state.isNightActive,
-                                            m = m,
-                                            onClick = {
-                                                if (app != null) {
-                                                    onLaunchApp(app.componentKey)
-                                                } else {
-                                                    pickingForSlotIndex = slotIndex
-                                                }
-                                            },
-                                            onLongClick = { actionSlotIndex = slotIndex },
-                                            modifier = Modifier.weight(1f).fillMaxHeight()
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                }
-            }
-
-            val dockItems = remember(zlinkApp, radioApp, avInApp, state.nightDimmerPercent) {
-                listOf(
-                    DockItem("ZLINK5", CarIcons.PhoneLink, zlinkApp != null) { onLaunchCarShortcut(zlinkApp, "ZLINK5") },
-                    DockItem("วิทยุ", CarIcons.Radio, radioApp != null) { onLaunchCarShortcut(radioApp, "วิทยุ") },
-                    DockItem("Av In", CarIcons.VideoInput, avInApp != null) { onLaunchCarShortcut(avInApp, "Av In") },
-                    DockItem(
-                        if (state.nightDimmerPercent > 0) "หรี่แสง ${state.nightDimmerPercent}%" else "หรี่แสง",
-                        CarIcons.VisibilityOff,
-                        active = state.nightDimmerPercent > 0,
-                        onLongClick = onShowCockpitSettings,
-                        onClick = onToggleNightDimmerQuick
-                    ),
-                    DockItem("ดับจอ", CarIcons.Power) { onSetScreenBlackout(true) },
-                    DockItem("ตั้งค่า", CarIcons.Settings, onClick = onShowCockpitSettings),
-                    DockItem("แอปทั้งหมด", CarIcons.Grid) { onSetShowDrawer(true) }
+                SupercarCockpitHome(
+                    isCompact = m.isCompact,
+                    isNightActive = state.isNightActive,
+                    hasLocationPermission = state.hasLocationPermission,
+                    speedAlertLimitKmh = state.speedAlertLimitKmh,
+                    nightDimmerPercent = state.nightDimmerPercent,
+                    bestYoutubeApp = bestYoutubeApp,
+                    favoriteSlots = state.favoriteSlots,
+                    appsByPkg = appsByPkg,
+                    autoUpdateRelease = state.autoUpdateRelease,
+                    isAutoUpdateFileReady = state.isAutoUpdateFileReady,
+                    dockItems = dockItems,
+                    appRepository = appRepository,
+                    toneController = toneController,
+                    clockProvider = clockProvider,
+                    networkProvider = networkProvider,
+                    weatherProvider = weatherProvider,
+                    speedProvider = speedProvider,
+                    mediaProvider = mediaProvider,
+                    volumeProvider = volumeProvider,
+                    onRequestLocationPermission = onRequestLocationPermission,
+                    onOpenPermissions = { showPermissionsDialog = true },
+                    onOpenSettings = onShowCockpitSettings,
+                    onOpenDriveMode = onOpenDriveMode,
+                    onOpenCarSpot = { showCarSpot = true },
+                    onOpenMediaApp = onOpenMediaApp,
+                    onMediaPrev = onMediaPrev,
+                    onMediaPlayPause = onMediaPlayPause,
+                    onMediaNext = onMediaNext,
+                    onLaunchNavigation = onLaunchNavigation,
+                    onLongClickNavigation = { pickingNavApp = true },
+                    onOpenYoutube = {
+                        if (bestYoutubeApp != null) onLaunchApp(bestYoutubeApp.componentKey)
+                        else showYoutubeDialog = true
+                    },
+                    onChooseYoutube = { showYoutubeDialog = true },
+                    onVolumeDown = onVolumeDown,
+                    onVolumeUp = onVolumeUp,
+                    onVolumeToggleMute = onVolumeToggleMute,
+                    onSetVolume = onSetVolume,
+                    onOpenEq = { showAudioEqDialog = true },
+                    onOpenUpdate = { onShowUpdateDialog(true) },
+                    onDismissUpdate = onDismissAutoUpdateBanner,
+                    onClickFavoriteSlot = { slotIndex, app ->
+                        if (app != null) onLaunchApp(app.componentKey)
+                        else pickingForSlotIndex = slotIndex
+                    },
+                    onLongClickFavoriteSlot = { slotIndex -> actionSlotIndex = slotIndex }
                 )
-            }
-            HomeDock(
-                height = if (m.isCompact) 60.dp else 68.dp,
-                items = dockItems
-            )
-            }
             }
 
             // === APP DRAWER: 100% OPAQUE iOS App Library Style ===
@@ -707,7 +526,7 @@ fun LauncherScreen(
                     },
                     onDismiss = { showAudioEqDialog = false },
                     toneController = toneController,
-                    volumeViaMcu = state.volumeViaMcu,
+                    volumeViaMcu = volumeProvider().volumeViaMcu,
                     onVolumeChanged = onVolumeChanged
                 )
             }
@@ -728,7 +547,7 @@ fun LauncherScreen(
             if (showPermissionsDialog) {
                 PermissionsStatusDialog(
                     hasLocation = state.hasLocationPermission,
-                    hasMediaAccess = state.media.hasPermission,
+                    hasMediaAccess = mediaProvider().hasPermission,
                     isDefaultHome = state.isDefaultHome,
                     onRequestLocation = onRequestLocationPermission,
                     onOpenNotificationSettings = onOpenNotificationSettings,
@@ -749,8 +568,14 @@ fun LauncherScreen(
             }
 
             if (showCockpitSettings) {
+                val volSnap = volumeProvider()
                 CockpitSettingsDialog(
-                    state = state,
+                    state = state.copy(
+                        volumePercent = volSnap.volumePercent,
+                        isMuted = volSnap.isMuted,
+                        volumeViaMcu = volSnap.volumeViaMcu,
+                        volumeForcedToMcu = volSnap.volumeForcedToMcu
+                    ),
                     onSetThemeMode = onSetThemeMode,
                     onSetNightDimmer = onSetNightDimmer,
                     onSetSpeedAlertLimit = onSetSpeedAlertLimit,

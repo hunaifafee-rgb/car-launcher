@@ -573,4 +573,96 @@ object CarIcons {
             }
         }
     }
+
+    val Car: ImageVector by lazy {
+        icon("Car") {
+            path(fill = SolidColor(Color.White)) {
+                moveTo(18.92f, 6.01f)
+                curveTo(18.72f, 5.42f, 18.16f, 5.0f, 17.5f, 5.0f)
+                horizontalLineTo(6.5f)
+                curveTo(5.84f, 5.0f, 5.29f, 5.42f, 5.08f, 6.01f)
+                lineTo(3.0f, 12.0f)
+                verticalLineTo(20.0f)
+                curveTo(3.0f, 20.55f, 3.45f, 21.0f, 4.0f, 21.0f)
+                horizontalLineTo(5.0f)
+                curveTo(5.55f, 21.0f, 6.0f, 20.55f, 6.0f, 20.0f)
+                verticalLineTo(19.0f)
+                horizontalLineTo(18.0f)
+                verticalLineTo(20.0f)
+                curveTo(18.0f, 20.55f, 18.45f, 21.0f, 19.0f, 21.0f)
+                horizontalLineTo(20.0f)
+                curveTo(20.55f, 21.0f, 21.0f, 20.55f, 21.0f, 20.0f)
+                verticalLineTo(12.0f)
+                lineTo(18.92f, 6.01f)
+                close()
+                moveTo(6.5f, 16.0f)
+                curveTo(5.67f, 16.0f, 5.0f, 15.33f, 5.0f, 14.5f)
+                curveTo(5.0f, 13.67f, 5.67f, 13.0f, 6.5f, 13.0f)
+                curveTo(7.33f, 13.0f, 8.0f, 13.67f, 8.0f, 14.5f)
+                curveTo(8.0f, 15.33f, 7.33f, 16.0f, 6.5f, 16.0f)
+                close()
+                moveTo(17.5f, 16.0f)
+                curveTo(16.67f, 16.0f, 16.0f, 15.33f, 16.0f, 14.5f)
+                curveTo(16.0f, 13.67f, 16.67f, 13.0f, 17.5f, 13.0f)
+                curveTo(18.33f, 13.0f, 19.0f, 13.67f, 19.0f, 14.5f)
+                curveTo(19.0f, 15.33f, 18.33f, 16.0f, 17.5f, 16.0f)
+                close()
+                moveTo(5.0f, 11.0f)
+                lineTo(6.5f, 6.5f)
+                horizontalLineTo(17.5f)
+                lineTo(19.0f, 11.0f)
+                horizontalLineTo(5.0f)
+                close()
+            }
+        }
+    }
+
+    val WeatherNight: ImageVector by lazy {
+        icon("WeatherNight") {
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12.3f, 4.9f)
+                curveTo(11.9f, 5.9f, 11.7f, 7.0f, 11.7f, 8.1f)
+                curveTo(11.7f, 12.6f, 15.3f, 16.2f, 19.8f, 16.2f)
+                curveTo(20.1f, 16.2f, 20.4f, 16.2f, 20.7f, 16.1f)
+                curveTo(19.4f, 19.0f, 16.4f, 21.0f, 13.0f, 21.0f)
+                curveTo(8.0f, 21.0f, 4.0f, 17.0f, 4.0f, 12.0f)
+                curveTo(4.0f, 7.8f, 6.9f, 4.2f, 10.9f, 3.3f)
+                curveTo(11.5f, 3.2f, 12.5f, 4.3f, 12.3f, 4.9f)
+                close()
+            }
+        }
+    }
+
+    val WeatherSun: ImageVector by lazy {
+        icon("WeatherSun") {
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12.0f, 7.0f)
+                curveTo(9.24f, 7.0f, 7.0f, 9.24f, 7.0f, 12.0f)
+                curveTo(7.0f, 14.76f, 9.24f, 17.0f, 12.0f, 17.0f)
+                curveTo(14.76f, 17.0f, 17.0f, 14.76f, 17.0f, 12.0f)
+                curveTo(17.0f, 9.24f, 14.76f, 7.0f, 12.0f, 7.0f)
+                close()
+                moveTo(11.0f, 2.0f)
+                horizontalLineTo(13.0f)
+                verticalLineTo(5.0f)
+                horizontalLineTo(11.0f)
+                close()
+                moveTo(11.0f, 19.0f)
+                horizontalLineTo(13.0f)
+                verticalLineTo(22.0f)
+                horizontalLineTo(11.0f)
+                close()
+                moveTo(2.0f, 11.0f)
+                horizontalLineTo(5.0f)
+                verticalLineTo(13.0f)
+                horizontalLineTo(2.0f)
+                close()
+                moveTo(19.0f, 11.0f)
+                horizontalLineTo(22.0f)
+                verticalLineTo(13.0f)
+                horizontalLineTo(19.0f)
+                close()
+            }
+        }
+    }
 }

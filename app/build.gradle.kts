@@ -21,8 +21,8 @@ android {
         applicationId = "com.nuwa.carlauncher"
         minSdk = 26
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.6.2"
+        versionCode = 12
+        versionName = "1.7.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -112,7 +112,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
 
     // QR code of the parking spot (encoder only; R8 removes the rest)
     implementation("com.google.zxing:core:3.5.3")

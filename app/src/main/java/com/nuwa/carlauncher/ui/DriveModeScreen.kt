@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.sp
 fun DriveModeScreen(
     state: LauncherUiState,
     speedProvider: () -> Int? = { state.speedKmh },
+    clockProvider: () -> ClockUiState = { ClockUiState(state.clockText, state.dateText) },
+    mediaProvider: () -> com.nuwa.carlauncher.media.MediaUiState = { state.media },
+    volumeProvider: () -> VolumeUiState = { VolumeUiState(state.volumePercent, state.isMuted, state.volumeViaMcu, state.volumeForcedToMcu) },
     onOpenMap: () -> Unit,
     onMediaPrev: () -> Unit,
     onMediaPlayPause: () -> Unit,
@@ -53,7 +56,7 @@ fun DriveModeScreen(
         horizontalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         Column(modifier = Modifier.weight(0.46f).fillMaxHeight()) {
-            Text(state.clockText, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            val clock = clockProvider(); Text(clock.clockText, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
@@ -84,9 +87,10 @@ fun DriveModeScreen(
                 labelSp = 30,
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
-            if (state.media.title.isNotBlank()) {
+            val media = mediaProvider()
+            if (media.title.isNotBlank()) {
                 Text(
-                    state.media.title,
+                    media.title,
                     color = Color.White,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -99,8 +103,8 @@ fun DriveModeScreen(
                 DriveButton(onMediaPrev, CarIcons.SkipPrevious, description = "เพลงก่อนหน้า", modifier = cell)
                 DriveButton(
                     onMediaPlayPause,
-                    if (state.media.isPlaying) CarIcons.Pause else CarIcons.Play,
-                    description = if (state.media.isPlaying) "พักเพลง" else "เล่นเพลง",
+                    if (media.isPlaying) CarIcons.Pause else CarIcons.Play,
+                    description = if (media.isPlaying) "พักเพลง" else "เล่นเพลง",
                     modifier = cell
                 )
                 DriveButton(onMediaNext, CarIcons.SkipNext, description = "เพลงถัดไป", modifier = cell)
@@ -108,10 +112,11 @@ fun DriveModeScreen(
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 val cell = Modifier.weight(1f).fillMaxHeight()
                 DriveButton(onVolumeDown, icon = null, label = "−", description = "ลดเสียง", labelSp = 46, modifier = cell)
+                val vol = volumeProvider()
                 DriveButton(
                     onVolumeToggleMute,
-                    if (state.isMuted) CarIcons.VolumeOff else CarIcons.VolumeUp,
-                    label = if (state.isMuted) "ปิดเสียง" else state.volumePercent?.let { "$it%" },
+                    if (vol.isMuted) CarIcons.VolumeOff else CarIcons.VolumeUp,
+                    label = if (vol.isMuted) "ปิดเสียง" else vol.volumePercent?.let { "$it%" },
                     description = "ปิด/เปิดเสียง",
                     iconSize = 30.dp,
                     modifier = cell

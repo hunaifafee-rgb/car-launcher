@@ -208,4 +208,49 @@ object MemoryBudget {
             NORMAL_ICON_CACHE_SIZE
         }
     }
+
+    // ComponentCallbacks2.TRIM_MEMORY_* integer constants so pure JVM unit tests can verify exact levels.
+    const val LEVEL_RUNNING_LOW = 10
+    const val LEVEL_RUNNING_CRITICAL = 15
+    const val LEVEL_UI_HIDDEN = 20
+    const val LEVEL_BACKGROUND = 40
+    const val LEVEL_MODERATE = 60
+    const val LEVEL_COMPLETE = 80
+
+    /**
+     * Returns the target LruCache maxSize for a given onTrimMemory level, or null if no trim is needed.
+     * Note: TRIM_MEMORY_RUNNING_CRITICAL (15) < TRIM_MEMORY_UI_HIDDEN (20), so >= 15 would wrongly
+     * wipe the entire icon cache every time the user switches to Google Maps!
+     */
+    fun trimTargetForLevel(level: Int): Int? = when {
+        level >= LEVEL_COMPLETE -> 0
+        level == LEVEL_RUNNING_CRITICAL -> 0
+        level >= LEVEL_MODERATE ||
+            level >= LEVEL_BACKGROUND ||
+            level == LEVEL_UI_HIDDEN ||
+            level == LEVEL_RUNNING_LOW -> TRIM_MODERATE_ICON_CACHE_SIZE
+        else -> null
+    }
+}
+
+/**
+ * Filters noisy ACTION_PACKAGE_CHANGED broadcasts (e.g. internal component toggles) so the launcher
+ * does not clear its icon cache and re-query PackageManager unnecessarily.
+ */
+object PackageChangePolicy {
+    const val ACTION_PACKAGE_CHANGED = "android.intent.action.PACKAGE_CHANGED"
+
+    fun shouldReload(
+        action: String?,
+        changedPackage: String?,
+        selfPackage: String,
+        changedComponents: Array<String>?
+    ): Boolean {
+        if (changedPackage == selfPackage) return false
+        if (action != ACTION_PACKAGE_CHANGED) return true
+        if (changedPackage.isNullOrBlank()) return false
+        // Android includes the package name itself in EXTRA_CHANGED_COMPONENT_NAME_LIST when the
+        // whole package is enabled/disabled; component-only toggles list only class names.
+        return changedComponents != null && changedComponents.any { it == changedPackage }
+    }
 }
