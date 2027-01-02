@@ -496,6 +496,43 @@ def main():
     server = start_http_server()
 
     try:
+        if "--updater-and-shots" in sys.argv:
+            # Capture real Supercar Cockpit Home Screen Day + Night (dismissing auto Drive Mode if triggered)
+            adb("uninstall", PKG)
+            adb("install", "-r", str(APKS / "CarLauncher-safe-v1.7.0.apk"), check=True)
+            grant_permissions()
+            launch_and_settle(dismiss_whatsnew=True, wait_s=4)
+
+            # Day theme + live speed on Home screen (send 10 knots ~ 18 km/h first, or dismiss Drive Mode)
+            change_settings_via_ui("shot_day", theme_label="กลางวัน", speed_label="90")
+            for i in range(3):
+                send_gps_nmea(13.7563 + i * 0.00004, 100.5018 + i * 0.00015, 33.5)
+                time.sleep(0.8)
+            find_and_tap(["กลับหน้าปกติ"], desc="dismiss_drive_mode_day")
+            time.sleep(0.8)
+            send_gps_nmea(13.7565, 100.5023, 33.5)
+            time.sleep(1.0)
+            screenshot("v170_home_day")
+
+            # Night theme + live speed on Home screen
+            change_settings_via_ui("shot_night", theme_label="กลางคืน", speed_label="90")
+            find_and_tap(["กลับหน้าปกติ"], desc="dismiss_drive_mode_night")
+            time.sleep(0.6)
+            send_gps_nmea(13.7568, 100.5028, 26.0)
+            time.sleep(1.0)
+            screenshot("v170_home_night")
+
+            # Real in-app updater test: v1.7.0-test-updater (vc 12) -> v1.7.1-test (vc 13)
+            results["inapp_updater_170_to_171"] = run_inapp_updater_test(
+                "inapp_170_171",
+                APKS / "CarLauncher-safe-v1.7.0-test-updater.apk",
+                APKS / "CarLauncher-safe-v1.7.1-test.apk",
+                12,
+                13,
+                "1.7.1-test",
+            )
+            return
+
         # 1. Update v1.6.2 -> v1.7.0 via adb install -r keeping settings
         print("\n========== TEST 1: v1.6.2 -> v1.7.0 via adb install -r ==========", flush=True)
         adb("uninstall", PKG)

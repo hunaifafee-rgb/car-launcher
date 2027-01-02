@@ -1,4 +1,4 @@
-name: Emulator Test v1.7.0
+name: Emulator Test v1.7.0 (Updater + Home Shots)
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
 jobs:
   emulator-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +30,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm
 
-      - name: Prepare signing keystore from secrets (temporary, never uploaded)
+      - name: Prepare signing keystore from secrets (temporary)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -46,11 +46,9 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
 
-      - name: Download published v1.6.2 APK and build v1.7.0 + test-updater + v1.7.1-test APKs
+      - name: Build v1.7.0 + test-updater + v1.7.1-test APKs
         run: |
           mkdir -p apks
-          curl -fSL -o apks/CarLauncher-safe-v1.6.2.apk \
-            "https://github.com/hunaifafee-rgb/car-launcher/releases/download/v1.6.2/CarLauncher-safe-v1.6.2.apk"
 
           # 1. Production signed v1.7.0 safe APK
           gradle assembleSafeRelease --no-daemon
@@ -58,18 +56,28 @@ jobs:
 
           # 2. Local-HTTP test-updater variant of v1.7.0 (vc 12) for in-app updater test ONLY
           cp app/src/main/java/com/nuwa/carlauncher/update/UpdateChecker.kt /tmp/UpdateChecker.kt.bak
-          cp app/src/main/java/com/nuwa/carlauncher/update/UpdateClient.kt /tmp/UpdateClient.kt.bak
           cp app/src/main/AndroidManifest.xml /tmp/AndroidManifest.xml.bak
           python3 - <<'PY'
           p = "app/src/main/java/com/nuwa/carlauncher/update/UpdateChecker.kt"
           s = open(p).read()
-          s = s.replace('https://github.com/hunaifafee-rgb/car-launcher/releases/latest/download/version.json', 'http://10.0.2.2:18080/version.json')
-          s = s.replace('"github.com",', '"github.com", "10.0.2.2",')
-          s = s.replace('if (uri.scheme != "https") return false', 'if (uri.scheme != "https" && uri.host != "10.0.2.2") return false')
+          old_url = 'const val VERSION_JSON_URL = "https://github.com/$GITHUB_REPO/releases/latest/download/version.json"'
+          assert old_url in s, "VERSION_JSON_URL not found"
+          s = s.replace(old_url, 'const val VERSION_JSON_URL = "http://10.0.2.2:18080/version.json"')
+          old_hosts = '"github.com",'
+          assert old_hosts in s, "hosts not found"
+          s = s.replace(old_hosts, '"github.com", "10.0.2.2",', 1)
+          old_scheme = 'if (!"https".equals(uri.scheme, ignoreCase = true)) return false'
+          assert old_scheme in s, "scheme check not found"
+          s = s.replace(old_scheme, 'val isTestLocal = uri.host == "10.0.2.2"\n        if (!isTestLocal && !"https".equals(uri.scheme, ignoreCase = true)) return false')
+          old_port = 'if (uri.port != -1 && uri.port != 443) return false'
+          assert old_port in s, "port check not found"
+          s = s.replace(old_port, 'if (!isTestLocal && uri.port != -1 && uri.port != 443) return false')
           open(p, "w").write(s)
 
           m = "app/src/main/AndroidManifest.xml"
-          ms = open(m).read().replace('android:allowBackup="true"', 'android:allowBackup="true" android:usesCleartextTraffic="true"')
+          ms = open(m).read()
+          assert 'android:allowBackup="true"' in ms
+          ms = ms.replace('android:allowBackup="true"', 'android:allowBackup="true" android:usesCleartextTraffic="true"')
           open(m, "w").write(ms)
           PY
           gradle assembleSafeRelease --no-daemon
@@ -77,7 +85,6 @@ jobs:
 
           # Restore production updater files
           cp /tmp/UpdateChecker.kt.bak app/src/main/java/com/nuwa/carlauncher/update/UpdateChecker.kt
-          cp /tmp/UpdateClient.kt.bak app/src/main/java/com/nuwa/carlauncher/update/UpdateClient.kt
           cp /tmp/AndroidManifest.xml.bak app/src/main/AndroidManifest.xml
 
           # 3. Target v1.7.1-test (vc 13) signed with the same key
@@ -89,12 +96,10 @@ jobs:
           gradle assembleSafeRelease --no-daemon
           cp app/build/outputs/apk/safe/release/app-safe-release.apk apks/CarLauncher-safe-v1.7.1-test.apk
 
-          # Remove temporary keystore before running emulator
           rm -rf keystore
           ls -lh apks/
-          sha256sum apks/*.apk
 
-      - name: Run Android 9 (API 28, 2GB RAM) Emulator Test Suite
+      - name: Run Emulator Updater Test & Day/Night Home Screenshots
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 28
@@ -104,12 +109,12 @@ jobs:
           ram-size: 2048M
           disable-animations: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
-          script: python3 ci/run_emulator_tests_v170.py
+          script: python3 ci/run_emulator_tests_v170.py --updater-and-shots
 
-      - name: Upload test artifacts (JSON summary, logs, day+night screenshots)
+      - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-test-v170-results
+          name: emulator-test-v170-updater-shots
           path: test-artifacts/
           retention-days: 7
